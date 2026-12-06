@@ -105,7 +105,7 @@
     <div class="scroll-area" style="padding:14px">
       <div id="calendar-wrap"></div>
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
-        <button class="btn-primary write-btn" id="write-btn" onclick="openCatPop(null)" style="display:flex;align-items:center;gap:6px">✏️ 메모작성</button>
+        <button class="btn-primary write-btn" id="write-btn" onclick="openCatPop(calFilterDate)" style="display:flex;align-items:center;gap:6px">✏️ 메모작성</button>
         <span id="memo-count" style="font-size:12px;color:#64748b"></span>
       </div>
       <div id="cal-filter-banner"></div>
@@ -247,6 +247,20 @@
   </div>
 </div>
 
+<!-- 오버레이: 연·월 고르기 (달력 제목을 누르면 뜬다) -->
+<div class="overlay hidden" id="overlay-month" onclick="closeMonthPick()">
+  <div class="bottom-sheet" onclick="event.stopPropagation()">
+    <div class="sheet-handle"></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+      <button onclick="mpYear(-1)" style="background:none;border:none;color:#64748b;font-size:26px;cursor:pointer;padding:0 16px">‹</button>
+      <span id="mp-year" style="font-weight:700;font-size:16px"></span>
+      <button onclick="mpYear(1)" style="background:none;border:none;color:#64748b;font-size:26px;cursor:pointer;padding:0 16px">›</button>
+    </div>
+    <div id="mp-grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px"></div>
+    <button class="btn-secondary" onclick="mpToday()" style="width:100%;margin-top:14px">오늘로 돌아가기</button>
+  </div>
+</div>
+
 <!-- 오버레이: 카테고리 선택 -->
 <div class="overlay hidden" id="overlay-cat" onclick="closeCatPop()">
   <div class="bottom-sheet" onclick="event.stopPropagation()">
@@ -334,7 +348,7 @@
     var y=calDate.getFullYear(),mo=calDate.getMonth();
     var first=new Date(y,mo,1).getDay(),days=new Date(y,mo+1,0).getDate();
     var mp={};memos.forEach(function(m){var d=m.date;mp[d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate()]=true;});
-    var html='<div class="calendar"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px"><button onclick="calPrev()" style="background:none;border:none;color:#64748b;font-size:22px;cursor:pointer;padding:0 10px">‹</button><span style="font-weight:700;font-size:14px">'+y+'년 '+(mo+1)+'월</span><button onclick="calNext()" style="background:none;border:none;color:#64748b;font-size:22px;cursor:pointer;padding:0 10px">›</button></div><div class="cal-grid" style="margin-bottom:2px">';
+    var html='<div class="calendar"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px"><button onclick="calPrev()" style="background:none;border:none;color:#64748b;font-size:22px;cursor:pointer;padding:0 10px">‹</button><span onclick="openMonthPick()" style="font-weight:700;font-size:14px;cursor:pointer;padding:4px 8px">'+y+'년 '+(mo+1)+'월 <span style="color:#64748b;font-size:11px">▾</span></span><button onclick="calNext()" style="background:none;border:none;color:#64748b;font-size:22px;cursor:pointer;padding:0 10px">›</button></div><div class="cal-grid" style="margin-bottom:2px">';
     ['일','월','화','수','목','금','토'].forEach(function(d,i){html+='<div class="cal-day-label'+(i===0?' sun':i===6?' sat':'')+'">'+d+'</div>';});
     html+='</div><div class="cal-grid">';
     for(var i=0;i<first;i++)html+='<div></div>';
@@ -344,6 +358,20 @@
   }
   function calPrev(){calDate=new Date(calDate.getFullYear(),calDate.getMonth()-1,1);renderCalendar();}
   function calNext(){calDate=new Date(calDate.getFullYear(),calDate.getMonth()+1,1);renderCalendar();}
+  // 연·월 고르기: 멀리 지난 달로 갈 때 화살표를 여러 번 누르지 않게. 메모가 있는 달엔 점을 찍는다.
+  var mpY=null;
+  function openMonthPick(){mpY=calDate.getFullYear();renderMonthPick();document.getElementById('overlay-month').classList.remove('hidden');}
+  function closeMonthPick(){document.getElementById('overlay-month').classList.add('hidden');}
+  function mpYear(d){mpY+=d;renderMonthPick();}
+  function renderMonthPick(){
+    var has={},now=new Date(),h='';memos.forEach(function(m){has[m.date.getFullYear()+'-'+m.date.getMonth()]=1;});
+    document.getElementById('mp-year').textContent=mpY+'년';
+    for(var i=0;i<12;i++){var cur=mpY===calDate.getFullYear()&&i===calDate.getMonth(),isNow=mpY===now.getFullYear()&&i===now.getMonth();
+      h+='<button onclick="mpPick('+i+')" style="background:'+(cur?'#3b82f6':'#252840')+';color:'+(cur?'#fff':'#e2e8f0')+';border:1.5px solid '+(isNow&&!cur?'#3b82f6':'#2d3154')+';border-radius:10px;padding:10px 0 4px;cursor:pointer;font-size:14px;font-weight:'+(cur?'700':'500')+'">'+(i+1)+'월<div class="cal-dot-row" style="margin-top:3px">'+(has[mpY+'-'+i]?'<div class="cal-dot"></div>':'')+'</div></button>';}
+    document.getElementById('mp-grid').innerHTML=h;
+  }
+  function mpPick(i){calDate=new Date(mpY,i,1);closeMonthPick();renderCalendar();}
+  function mpToday(){calDate=new Date();closeMonthPick();renderCalendar();}
   function onCalDay(y,mo,d){
     var date=new Date(y,mo,d);
     var hasMemo=memos.some(function(m){return sameDay(m.date,date);});
@@ -429,8 +457,14 @@
     renderImgList();
   }
 
-  function renderWeatherBadge(){var wrap=document.getElementById('weather-wrap');if(weatherData){wrap.innerHTML='<div class="weather-badge"><span style="font-size:28px">'+weatherData.i+'</span><div><div style="font-size:14px;font-weight:700">'+weatherData.l+'</div><div style="font-size:12px;color:#64748b">'+(weatherData.city?weatherData.city+' · ':'')+weatherData.tmin+'° ~ '+weatherData.tmax+'°C</div></div></div>';}else{wrap.innerHTML='<button class="weather-btn" onclick="fetchWeather()">📍 날씨 불러오기</button>';}}
-  function fetchWeather(){var wrap=document.getElementById('weather-wrap');wrap.innerHTML='<div style="padding:10px 0;color:#64748b;font-size:14px;margin-bottom:16px">🌀 날씨 불러오는 중...</div>';navigator.geolocation.getCurrentPosition(function(pos){var lat=pos.coords.latitude,lon=pos.coords.longitude,city='';var geoReq=new XMLHttpRequest();geoReq.open('GET','https://nominatim.openstreetmap.org/reverse?lat='+lat+'&lon='+lon+'&format=json&accept-language=ko');geoReq.setRequestHeader('User-Agent','MemoApp/1.0');geoReq.onload=function(){try{var gd=JSON.parse(geoReq.responseText);city=gd.address&&(gd.address.city||gd.address.town||gd.address.county)||'';}catch(e){}var wReq=new XMLHttpRequest();wReq.open('GET','https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1');wReq.onload=function(){try{var data=JSON.parse(wReq.responseText);weatherData=Object.assign({},getWMO(data.daily.weathercode[0]),{tmin:Math.round(data.daily.temperature_2m_min[0]),tmax:Math.round(data.daily.temperature_2m_max[0]),city:city});renderWeatherBadge();}catch(e){wrap.innerHTML='<button class="weather-btn" onclick="fetchWeather()">⚠️ 날씨 오류 · 다시 시도</button>';}};wReq.onerror=function(){wrap.innerHTML='<button class="weather-btn" onclick="fetchWeather()">⚠️ 날씨 오류 · 다시 시도</button>';};wReq.send();};geoReq.onerror=function(){var wReq=new XMLHttpRequest();wReq.open('GET','https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1');wReq.onload=function(){try{var data=JSON.parse(wReq.responseText);weatherData=Object.assign({},getWMO(data.daily.weathercode[0]),{tmin:Math.round(data.daily.temperature_2m_min[0]),tmax:Math.round(data.daily.temperature_2m_max[0]),city:''});renderWeatherBadge();}catch(e){wrap.innerHTML='<button class="weather-btn" onclick="fetchWeather()">⚠️ 날씨 오류 · 다시 시도</button>';}};wReq.send();};geoReq.send();},function(e){wrap.innerHTML='<button class="weather-btn" onclick="fetchWeather()">⚠️ '+(e.code===1?'위치 권한 필요':'날씨 오류')+' · 다시 시도</button>';},{timeout:8000});}
+  function renderWeatherBadge(){var wrap=document.getElementById('weather-wrap');if(weatherData){wrap.innerHTML='<div class="weather-badge"><span style="font-size:28px">'+weatherData.i+'</span><div><div style="font-size:14px;font-weight:700">'+weatherData.l+'</div><div style="font-size:12px;color:#64748b">'+(weatherData.city?weatherData.city+' · ':'')+weatherData.tmin+'° ~ '+weatherData.tmax+'°C</div></div></div>';}else if(dayDiff(writeDate)<=15){wrap.innerHTML='<button class="weather-btn" onclick="fetchWeather()">📍 날씨 불러오기</button>';}else{wrap.innerHTML='';}}
+  // 날씨는 일기를 쓰는 '그 날짜'의 것을 받는다(예전엔 지난 날짜에도 오늘 날씨가 붙었다).
+  // 오늘 기준 92일 전~15일 뒤는 예보 서비스, 더 오래된 날은 과거 기록 서비스(archive). 16일 넘게 뒤는 받을 수 없어 버튼을 숨긴다.
+  // 위치는 지금 있는 곳 기준이다.
+  function ymd(d){var m=String(d.getMonth()+1),dd=String(d.getDate());return d.getFullYear()+'-'+(m.length<2?'0'+m:m)+'-'+(dd.length<2?'0'+dd:dd);}
+  function dayDiff(d){var n=new Date();return Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate())-new Date(n.getFullYear(),n.getMonth(),n.getDate()))/86400000);}
+  function weatherURL(lat,lon,d){var ds=ymd(d),host=dayDiff(d)<-92?'https://archive-api.open-meteo.com/v1/archive':'https://api.open-meteo.com/v1/forecast';return host+'?latitude='+lat+'&longitude='+lon+'&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=auto&start_date='+ds+'&end_date='+ds;}
+  function fetchWeather(){var wrap=document.getElementById('weather-wrap'),forDate=writeDate;wrap.innerHTML='<div style="padding:10px 0;color:#64748b;font-size:14px;margin-bottom:16px">🌀 날씨 불러오는 중...</div>';var fail=function(msg){if(forDate!==writeDate)return;wrap.innerHTML='<button class="weather-btn" onclick="fetchWeather()">⚠️ '+(msg||'날씨 오류')+' · 다시 시도</button>';};navigator.geolocation.getCurrentPosition(function(pos){var lat=pos.coords.latitude,lon=pos.coords.longitude;var getWeather=function(city){var wReq=new XMLHttpRequest();wReq.open('GET',weatherURL(lat,lon,forDate));wReq.onload=function(){try{var dl=JSON.parse(wReq.responseText).daily,c=dl.weathercode[0],tn=dl.temperature_2m_min[0],tx=dl.temperature_2m_max[0];if(c==null||tn==null||tx==null)throw 0;if(forDate!==writeDate)return;weatherData=Object.assign({},getWMO(c),{tmin:Math.round(tn),tmax:Math.round(tx),city:city});renderWeatherBadge();}catch(e){fail();}};wReq.onerror=function(){fail();};wReq.send();};var geoReq=new XMLHttpRequest();geoReq.open('GET','https://nominatim.openstreetmap.org/reverse?lat='+lat+'&lon='+lon+'&format=json&accept-language=ko');geoReq.setRequestHeader('User-Agent','MemoApp/1.0');geoReq.onload=function(){var city='';try{var gd=JSON.parse(geoReq.responseText);city=gd.address&&(gd.address.city||gd.address.town||gd.address.county)||'';}catch(e){}getWeather(city);};geoReq.onerror=function(){getWeather('');};geoReq.send();},function(e){fail(e.code===1?'위치 권한 필요':'날씨 오류');},{timeout:8000});}
 
   function renderApptBox(){var rem=[{v:180,l:'3시간 전'},{v:60,l:'1시간 전'},{v:30,l:'30분 전'}];document.getElementById('appt-wrap').innerHTML='<div class="appt-box"><div style="font-size:13px;color:#a78bfa;font-weight:700;margin-bottom:10px">📅 약속 일시</div><div style="display:flex;gap:8px;margin-bottom:10px"><input class="appt-input" type="date" id="appt-date" value="'+writeApptDate+'" onchange="writeApptDate=this.value" autocomplete="off"/><input class="appt-input" type="time" id="appt-time" value="'+writeApptTime+'" onchange="writeApptTime=this.value" autocomplete="off"/></div><div style="font-size:12px;color:#a78bfa;font-weight:600;margin-bottom:8px">⏰ 미리알림</div><div style="display:flex;gap:8px">'+rem.map(function(r){return '<button class="reminder-btn'+(writeReminder===r.v?' active':'')+'" onclick="setReminder('+r.v+')">'+r.l+'</button>';}).join('')+'</div></div>';}
   function setReminder(v){writeReminder=v;var ad=document.getElementById('appt-date'),at=document.getElementById('appt-time');if(ad)writeApptDate=ad.value;if(at)writeApptTime=at.value;renderApptBox();setTimeout(function(){var ad2=document.getElementById('appt-date'),at2=document.getElementById('appt-time');if(ad2)ad2.value=writeApptDate;if(at2)at2.value=writeApptTime;},0);}
@@ -563,6 +597,7 @@
     //  백그라운드에서는 타이머가 얼어붙으므로 복귀 시점 확인이 실질적인 알림 경로다.)
     document.addEventListener('visibilitychange',function(){ if(!document.hidden) checkNotifs(); });
     window.addEventListener('popstate',function(){
+      if(!document.getElementById('overlay-month').classList.contains('hidden')){closeMonthPick();history.pushState({},'');return;}
       if(!document.getElementById('overlay-cat').classList.contains('hidden')){closeCatPop();history.pushState({},'');return;}
       if(!document.getElementById('overlay-longpress').classList.contains('hidden')){closeLongPress();history.pushState({},'');return;}
       var active=document.querySelector('.screen.active');

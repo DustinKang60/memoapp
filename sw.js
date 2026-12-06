@@ -1,5 +1,5 @@
 // ─── Service Worker - 메모앱 ───────────────────────────────────
-const CACHE_NAME = "memoapp-v8";
+const CACHE_NAME = "memoapp-v9";
 const FONT_CACHE = "memoapp-fonts";   // 버전과 무관하게 유지
 const ASSETS = [
   "/memoapp/",
