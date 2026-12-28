@@ -85,6 +85,43 @@
     .empty { text-align: center; color: #64748b; padding: 48px 0; }
     .footer { text-align: center; font-size: 11px; color: #64748b; padding: 24px 0 8px; }
     .toast { position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%); background: #1e293b; color: #e2e8f0; padding: 10px 20px; border-radius: 20px; font-size: 14px; z-index: 999; pointer-events: none; }
+    #pc-empty { display: none; }
+
+    /* ── PC 화면: 왼쪽 달력·목록, 오른쪽 내용 ──
+       높이 조건은 가로로 눕힌 폰을 빼기 위한 것. 아래 조건은 스크립트의 PC_MQ 와 같아야 한다. */
+    @media (min-width: 900px) and (min-height: 500px) {
+      #app { display: grid; grid-template-columns: clamp(340px, 28vw, 440px) minmax(0, 1fr); grid-template-rows: 60px minmax(0, 1fr); font-size: 1.15em; }
+      /* 메인 화면은 늘 보인다: 제목줄은 맨 위 전체, 달력·목록은 왼쪽 칸 */
+      #screen-main { display: contents; }
+      #screen-main > .topbar { grid-column: 1 / -1; grid-row: 1; height: auto; padding: 0 20px; }
+      #screen-main > .scroll-area { grid-column: 1; grid-row: 2; border-right: 1px solid #2d3154; padding: 16px !important; scrollbar-width: thin; scrollbar-color: #2d3154 transparent; }
+      .screen:not(#screen-main) { grid-column: 2; grid-row: 2; height: auto; min-height: 0; }
+      #screen-main.active ~ #pc-empty { display: flex; grid-column: 2; grid-row: 2; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #64748b; font-size: 17px; }
+      .topbar-title { font-size: 19px; }
+      .icon-btn { font-size: 24px; }
+      /* 오른쪽 칸: 내용은 읽기 좋은 폭(820px)까지만 */
+      .screen:not(#screen-main) > .scroll-area { padding: 24px max(28px, calc((100% - 820px) / 2)) !important; scrollbar-width: thin; scrollbar-color: #2d3154 transparent; }
+      .screen:not(#screen-main) > div:not(.topbar):not(.scroll-area) { padding: 14px max(28px, calc((100% - 820px) / 2)) !important; }
+      #screen-write .topbar-side:first-child button { visibility: hidden; }  /* 아래 '취소'와 같은 일이라 숨긴다 */
+      .img-wrap { width: fit-content; max-width: 100%; }
+      .img-wrap img { width: auto; max-width: 100%; max-height: none; }
+      /* 글씨 키우기 */
+      .calendar > div:first-child > span { font-size: 17px !important; }
+      .cal-day-label { font-size: 14px; }
+      .cal-num { font-size: 16px; line-height: 1.8; }
+      .cal-cell:hover { background: #252840; }
+      .cal-cell.today:hover { background: #3b82f6; }
+      .cat-tag { font-size: 13px; }
+      #memo-count, #archive-count { font-size: 14px !important; }
+      .footer { font-size: 13px; }
+      .btn-primary:not(.write-btn), .btn-secondary, #write-share-btn { font-size: 16px !important; }
+      .memo-card:hover { border-color: #4b5563; }
+      .memo-card.sel { background: #252840; }
+      /* 아래에서 올라오던 창은 가운데 창으로 */
+      .overlay { align-items: center; }
+      .bottom-sheet { border-radius: 20px; padding-bottom: 24px; }
+      .sheet-handle { display: none; }
+    }
   </style>
 </head>
 <body>
@@ -94,12 +131,12 @@
   <div id="screen-main" class="screen active">
     <div class="topbar">
       <div class="topbar-side">
-        <button class="icon-btn" onclick="showScreen('archive')" style="font-size:24px;padding:2px">🗄️</button>
+        <button class="icon-btn" onclick="if(leaveOk())showScreen('archive')" style="font-size:24px;padding:2px">🗄️</button>
       </div>
       <span class="topbar-title">메모장</span>
       <div class="topbar-side right">
-        <button class="icon-btn" onclick="openSearch()">🔍</button>
-        <button class="icon-btn" onclick="showScreen('settings')">⚙️</button>
+        <button class="icon-btn" onclick="if(leaveOk())openSearch()">🔍</button>
+        <button class="icon-btn" onclick="if(leaveOk())showScreen('settings')">⚙️</button>
       </div>
     </div>
     <div class="scroll-area" style="padding:14px">
@@ -242,9 +279,12 @@
         <span style="font-size:18px">🗑️</span>
         <span style="color:#ef4444;font-size:15px;font-weight:600">모든 메모 삭제</span>
       </div>
-      <div style="text-align:center;margin-top:32px;font-size:12px;color:#64748b">메모장 v2.1 · 작은앱공방</div>
+      <div style="text-align:center;margin-top:32px;font-size:12px;color:#64748b">메모장 v2.2 · 작은앱공방</div>
     </div>
   </div>
+
+  <!-- PC 화면에서 고른 메모가 없을 때 오른쪽 칸 -->
+  <div id="pc-empty"><div style="font-size:52px">📓</div><div>왼쪽에서 메모를 고르거나 「메모작성」을 누르세요</div></div>
 </div>
 
 <!-- 오버레이: 연·월 고르기 (달력 제목을 누르면 뜬다) -->
@@ -320,7 +360,7 @@
   function idbSave(ms){try{var req=indexedDB.open('memoapp_db',1);req.onupgradeneeded=function(e){e.target.result.createObjectStore('backups');};req.onsuccess=function(e){var tx=e.target.result.transaction('backups','readwrite');tx.objectStore('backups').put(JSON.stringify(ms.map(function(m){return Object.assign({},m,{date:m.date instanceof Date?m.date.toISOString():m.date});})),'latest');};}catch(e){}}
   function idbLoad(cb){try{var req=indexedDB.open('memoapp_db',1);req.onupgradeneeded=function(e){e.target.result.createObjectStore('backups');};req.onsuccess=function(e){var get=e.target.result.transaction('backups','readonly').objectStore('backups').get('latest');get.onsuccess=function(){if(get.result){try{cb(JSON.parse(get.result).map(function(m){return Object.assign({},m,{date:new Date(m.date)});}));}catch(err){cb(null);}}else{cb(null);}};get.onerror=function(){cb(null);};};req.onerror=function(){cb(null);};}catch(e){cb(null);}}
   function loadMemos(){try{var r=localStorage.getItem(STORAGE_KEY);return r?JSON.parse(r).map(function(m){return Object.assign({},m,{date:new Date(m.date)});}):[]}catch(e){return[];}}
-  function saveMemos(ms){localStorage.setItem(STORAGE_KEY,JSON.stringify(ms));idbSave(ms);memos=ms;}
+  function saveMemos(ms){localStorage.setItem(STORAGE_KEY,JSON.stringify(ms));idbSave(ms);memos=ms;if(isPC())pcAfterSave();}
   function loadArchived(){try{var r=localStorage.getItem(ARCHIVE_KEY);return r?JSON.parse(r).map(function(m){return Object.assign({},m,{date:new Date(m.date)});}):[]}catch(e){return[];}}
   function saveArchived(ms){localStorage.setItem(ARCHIVE_KEY,JSON.stringify(ms));archived=ms;}
   function loadSettings(){try{var r=localStorage.getItem(SETTINGS_KEY);return r?JSON.parse(r):null;}catch(e){return null;}}
@@ -330,12 +370,28 @@
   function esc(s){if(!s)return '';return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
   function showToast(msg,borderColor){var t=document.createElement('div');t.className='toast';t.textContent=msg;t.style.border='1px solid '+(borderColor||'#3b82f6');document.body.appendChild(t);setTimeout(function(){if(t.parentNode)t.parentNode.removeChild(t);},2000);}
 
+  // ── PC 화면 (왼쪽 목록 + 오른쪽 내용) ──
+  var PC_MQ=window.matchMedia('(min-width: 900px) and (min-height: 500px)'),writeSnap='';
+  function isPC(){return PC_MQ.matches;}
+  function writeOpen(){return document.getElementById('screen-write').classList.contains('active');}
+  function snapWrite(){return JSON.stringify([document.getElementById('write-title').value,document.getElementById('write-content').value,writeImages.map(function(x){return x.length;}),writeApptDate,writeApptTime,writeReminder]);}
+  // 목록이 늘 보여서 쓰던 중에 다른 메모를 누르기 쉽다 → 저장 안 한 내용이 있으면 먼저 묻는다
+  function leaveOk(){return !isPC()||!writeOpen()||snapWrite()===writeSnap||confirm('저장하지 않은 내용이 있어요.\n버리고 넘어갈까요?');}
+  // 목록이 바뀌면 왼쪽을 바로 다시 그리고, 열어 둔 메모가 목록에서 없어졌으면 오른쪽을 비운다
+  function pcAfterSave(){
+    if(writeOpen()&&editId&&document.getElementById('screen-write').dataset.fromArchive!=='1'&&!memos.some(function(m){return m.id===editId;}))showScreen('main');
+    else renderAll();
+  }
+  function markSel(){var on=writeOpen()&&document.getElementById('screen-write').dataset.fromArchive!=='1';document.querySelectorAll('#memo-list .memo-card').forEach(function(c){c.classList.toggle('sel',on&&Number(c.dataset.id)===editId);});}
+
   function showScreen(name){
     document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('active');});
     document.getElementById('screen-'+name).classList.add('active');
     if(name==='main'){renderAll();}
     if(name==='settings'){renderSettings();}
     if(name==='archive'){renderArchive();}
+    if(name==='write'){writeSnap=snapWrite();}
+    markSel();
     if(name!=='main'){history.pushState({screen:name},'');}
   }
   function cancelWrite(){
@@ -403,6 +459,7 @@
       card.addEventListener('mousedown',function(){startLP(id,fromArchive);});
       card.addEventListener('mouseup',endLP);
       card.addEventListener('mouseleave',endLP);
+      card.addEventListener('contextmenu',function(e){if(!isPC())return;e.preventDefault();clearTimeout(longPressTimer);longPressId=id;openLongPress(id,fromArchive);});
     });
   }
   function startLP(id,fromArchive){longPressTimer=setTimeout(function(){longPressId=id;openLongPress(id,fromArchive);},500);}
@@ -417,7 +474,7 @@
     var countLabel=calFilterDate?'이 날짜 '+filtered.length+'개':(filtered.length>showCount?'전체 '+filtered.length+'개 중 '+showCount+'개':'전체 '+filtered.length+'개');
     document.getElementById('memo-count').textContent=countLabel;
     if(filtered.length===0){document.getElementById('memo-list').innerHTML='<div class="empty"><div style="font-size:44px;margin-bottom:12px">📓</div><div style="font-size:14px;line-height:1.8">'+(calFilterDate?'이 날짜엔 메모가 없어요':'아직 메모가 없어요<br>첫 메모를 작성해보세요!')+'</div></div>';document.getElementById('loadmore-wrap').innerHTML='';return;}
-    var listEl=document.getElementById('memo-list');listEl.innerHTML=visible.map(memoCardHTML).join('');attachCardEvents(listEl,false);
+    var listEl=document.getElementById('memo-list');listEl.innerHTML=visible.map(memoCardHTML).join('');attachCardEvents(listEl,false);markSel();
     document.getElementById('loadmore-wrap').innerHTML=hasMore?'<div style="text-align:center;padding:8px 0 4px"><button onclick="loadMore()" style="background:transparent;border:1px solid #2d3154;border-radius:20px;padding:8px 28px;font-size:13px;color:#64748b;cursor:pointer">더보기 ('+(filtered.length-showCount)+'개 남음)</button></div>':filtered.length>20?'<div style="text-align:center;padding:4px 0"><button onclick="showCount=20;renderMemoList()" style="background:transparent;border:none;font-size:12px;color:#64748b;cursor:pointer">▲ 접기</button></div>':'';
   }
   function loadMore(){showCount+=20;renderMemoList();}
@@ -439,11 +496,11 @@
     document.getElementById('screen-write').dataset.fromArchive='1';showScreen('write');
   }
 
-  function openCatPop(date){catPopDate=date;document.getElementById('cat-pop-date').textContent=date?fmtDate(date):'';document.getElementById('cat-pop-grid').innerHTML=settings.cats.map(function(cat){var mt=CAT_META[cat]||{icon:'🗂️',color:'#94a3b8'};return '<button class="cat-btn" style="border-color:'+mt.color+'" onclick="startWrite(\''+cat+'\')"><span style="font-size:26px">'+mt.icon+'</span><span>'+cat+'</span></button>';}).join('');document.getElementById('overlay-cat').classList.remove('hidden');}
+  function openCatPop(date){if(!leaveOk())return;catPopDate=date;document.getElementById('cat-pop-date').textContent=date?fmtDate(date):'';document.getElementById('cat-pop-grid').innerHTML=settings.cats.map(function(cat){var mt=CAT_META[cat]||{icon:'🗂️',color:'#94a3b8'};return '<button class="cat-btn" style="border-color:'+mt.color+'" onclick="startWrite(\''+cat+'\')"><span style="font-size:26px">'+mt.icon+'</span><span>'+cat+'</span></button>';}).join('');document.getElementById('overlay-cat').classList.remove('hidden');}
   function closeCatPop(){document.getElementById('overlay-cat').classList.add('hidden');}
 
   function startWrite(cat){closeCatPop();editId=null;writeCat=cat;writeImages=[];writeApptDate='';writeApptTime='';writeReminder=60;writeDate=catPopDate||new Date();weatherData=null;document.getElementById('screen-write').dataset.fromArchive='0';renderWriteScreen(false);showScreen('write');}
-  function openEdit(id){var m=memos.find(function(x){return x.id===id;});if(!m)return;editId=id;writeCat=m.category;writeImages=(m.images||[]).slice();writeApptDate=m.apptDate||'';writeApptTime=m.apptTime||'';writeReminder=m.reminder!=null?m.reminder:60;writeDate=m.date;weatherData=m.weather||null;document.getElementById('screen-write').dataset.fromArchive='0';renderWriteScreen(true);document.getElementById('write-title').value=m.title;document.getElementById('write-content').value=m.content;setTimeout(function(){autoResize(document.getElementById('write-content'));},50);showScreen('write');}
+  function openEdit(id){var m=memos.find(function(x){return x.id===id;});if(!m)return;if(isPC()&&writeOpen()&&editId===id)return;if(!leaveOk())return;editId=id;writeCat=m.category;writeImages=(m.images||[]).slice();writeApptDate=m.apptDate||'';writeApptTime=m.apptTime||'';writeReminder=m.reminder!=null?m.reminder:60;writeDate=m.date;weatherData=m.weather||null;document.getElementById('screen-write').dataset.fromArchive='0';renderWriteScreen(true);document.getElementById('write-title').value=m.title;document.getElementById('write-content').value=m.content;setTimeout(function(){autoResize(document.getElementById('write-content'));},50);showScreen('write');}
   function renderWriteScreen(isEdit){
     var mt=CAT_META[writeCat]||{icon:'🗂️',color:'#94a3b8'};
     document.getElementById('write-topbar-title').textContent=mt.icon+' '+writeCat;
@@ -483,7 +540,7 @@
     var fromArchive=document.getElementById('screen-write').dataset.fromArchive==='1';
     document.getElementById('screen-write').dataset.fromArchive='0';
     if(fromArchive){var updated=editId?archived.map(function(x){return x.id===m.id?m:x;}):[m].concat(archived);saveArchived(updated);if(writeCat==='약속'&&writeApptDate&&writeApptTime)scheduleNotif(m);showScreen('archive');}
-    else{var updated=editId?memos.map(function(x){return x.id===m.id?m:x;}):[m].concat(memos);saveMemos(updated);if(writeCat==='약속'&&writeApptDate&&writeApptTime)scheduleNotif(m);showScreen('main');}
+    else{var updated=editId?memos.map(function(x){return x.id===m.id?m:x;}):[m].concat(memos);saveMemos(updated);if(writeCat==='약속'&&writeApptDate&&writeApptTime)scheduleNotif(m);showScreen('main');if(isPC()){openEdit(m.id);showToast('저장했어요');}}
   }
   function deleteCurrent(){var fromArchive=document.getElementById('screen-write').dataset.fromArchive==='1';var pool=fromArchive?archived:memos;var m=pool.find(function(x){return x.id===editId;});if(!m)return;if(!confirm('"'+m.title+'"\n\n이 메모를 삭제할까요?'))return;cancelNotif(editId);document.getElementById('screen-write').dataset.fromArchive='0';if(fromArchive){saveArchived(archived.filter(function(x){return x.id!==editId;}));showScreen('archive');}else{saveMemos(memos.filter(function(x){return x.id!==editId;}));showScreen('main');}}
   function shareMemo(m){
@@ -505,7 +562,7 @@
 
   function openLongPress(id,fromArchive){var pool=fromArchive?archived:memos;var m=pool.find(function(x){return x.id===id;});if(!m)return;var mt=CAT_META[m.category]||{icon:'🗂️',color:'#94a3b8'};document.getElementById('longpress-cat').innerHTML='<span style="color:'+mt.color+'">'+mt.icon+' '+esc(m.category)+'</span>';document.getElementById('longpress-title').textContent=m.title;var btn=document.getElementById('btn-lp-archive');if(fromArchive){btn.innerHTML='📋 메인으로 꺼내기';btn.style.cssText='width:100%;background:rgba(52,211,153,0.12);color:#34d399;border:1.5px solid #34d399;border-radius:14px;padding:12px;cursor:pointer;font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px';}else{btn.innerHTML='🗄️ 보관함에 넣기';btn.style.cssText='width:100%;background:rgba(99,102,241,0.15);color:#818cf8;border:1.5px solid #818cf8;border-radius:14px;padding:12px;cursor:pointer;font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px';}document.getElementById('overlay-longpress').dataset.fromArchive=fromArchive?'1':'0';document.getElementById('overlay-longpress').classList.remove('hidden');}
   function closeLongPress(){document.getElementById('overlay-longpress').classList.add('hidden');longPressId=null;}
-  function longPressArchive(){var id=longPressId;var fromArchive=document.getElementById('overlay-longpress').dataset.fromArchive==='1';document.getElementById('overlay-longpress').classList.add('hidden');longPressId=null;if(fromArchive){var m=archived.find(function(x){return x.id===id;});if(!m)return;saveArchived(archived.filter(function(x){return x.id!==id;}));saveMemos([m].concat(memos));renderArchive();showToast('📋 메인으로 꺼냈어요','#34d399');}else{var m=memos.find(function(x){return x.id===id;});if(!m)return;saveMemos(memos.filter(function(x){return x.id!==id;}));saveArchived([m].concat(archived));renderMemoList();showToast('🗄️ 보관함에 넣었어요','#818cf8');}}
+  function longPressArchive(){if(longPressId===editId&&!leaveOk())return;var id=longPressId;var fromArchive=document.getElementById('overlay-longpress').dataset.fromArchive==='1';document.getElementById('overlay-longpress').classList.add('hidden');longPressId=null;if(fromArchive){var m=archived.find(function(x){return x.id===id;});if(!m)return;saveArchived(archived.filter(function(x){return x.id!==id;}));saveMemos([m].concat(memos));renderArchive();showToast('📋 메인으로 꺼냈어요','#34d399');}else{var m=memos.find(function(x){return x.id===id;});if(!m)return;saveMemos(memos.filter(function(x){return x.id!==id;}));saveArchived([m].concat(archived));renderMemoList();showToast('🗄️ 보관함에 넣었어요','#818cf8');}}
   function longPressShare(){var id=longPressId;var fromArchive=document.getElementById('overlay-longpress').dataset.fromArchive==='1';var pool=fromArchive?archived:memos;var m=pool.find(function(x){return x.id===id;});document.getElementById('overlay-longpress').classList.add('hidden');longPressId=null;if(m)shareMemo(m);}
   function longPressDelete(){var id=longPressId;var fromArchive=document.getElementById('overlay-longpress').dataset.fromArchive==='1';var pool=fromArchive?archived:memos;var m=pool.find(function(x){return x.id===id;});document.getElementById('overlay-longpress').classList.add('hidden');longPressId=null;if(!m)return;if(confirm('"'+m.title+'"\n\n이 메모를 삭제할까요?')){cancelNotif(id);if(fromArchive){saveArchived(archived.filter(function(x){return x.id!==id;}));renderArchive();}else{saveMemos(memos.filter(function(x){return x.id!==id;}));renderMemoList();}}}
 
@@ -601,6 +658,7 @@
       if(!document.getElementById('overlay-cat').classList.contains('hidden')){closeCatPop();history.pushState({},'');return;}
       if(!document.getElementById('overlay-longpress').classList.contains('hidden')){closeLongPress();history.pushState({},'');return;}
       var active=document.querySelector('.screen.active');
+      if(!leaveOk()){history.pushState({},'');return;}
       if(active&&active.id!=='screen-main'){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('active');});document.getElementById('screen-main').classList.add('active');renderAll();history.pushState({},'');}
     });
     // 'load' 를 기다리지 않는다 — 외부 요청(웹폰트)이 응답 없이 매달리면 'load' 가 안 와서 등록·업데이트가 막힌다
