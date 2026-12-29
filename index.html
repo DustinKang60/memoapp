@@ -508,12 +508,29 @@
         <span style="font-size:18px">🗑️</span>
         <span style="color:var(--red);font-size:15px;font-weight:600">모든 메모 삭제</span>
       </div>
-      <div style="text-align:center;margin-top:32px;font-size:12px;color:var(--sub)">메모장 v2.8 · 작은앱공방</div>
+      <div style="text-align:center;margin-top:32px;font-size:12px;color:var(--sub)">메모장 v2.9 · 작은앱공방</div>
     </div>
   </div>
 
   <!-- PC 화면에서 고른 메모가 없을 때 오른쪽 칸 -->
   <div id="pc-empty">목록에서 메모를 고르거나 새 메모를 써 보세요</div>
+</div>
+
+<!-- 오버레이: 동기화를 처음 연결할 때 안내 -->
+<div class="overlay hidden" id="overlay-sync" onclick="closeSyncIntro()">
+  <div class="bottom-sheet" onclick="event.stopPropagation()">
+    <div class="sheet-handle"></div>
+    <div style="font-size:17px;font-weight:700;margin-bottom:12px">폰과 PC의 메모를 똑같이 맞출까요?</div>
+    <ul style="margin:0 0 14px;padding-left:20px;font-size:15px;line-height:1.7">
+      <li>메모가 <b>내 구글 드라이브</b>에 파일 하나로 저장돼요.</li>
+      <li>이 앱은 그 파일만 볼 수 있어요. 드라이브의 다른 파일은 못 봐요.</li>
+      <li>다른 기기에서도 <b>같은 구글 계정</b>으로 연결해 주세요.</li>
+      <li>한쪽에서 지운 메모는 다른 기기에서도 지워져요.</li>
+    </ul>
+    <button class="btn-primary" id="sync-connect" onclick="syncConnect()" style="width:100%;padding:14px;font-size:16px">구글로 연결하기</button>
+    <button class="btn-secondary" onclick="closeSyncIntro()" style="width:100%;margin-top:8px">나중에</button>
+    <div style="text-align:center;margin-top:12px;font-size:13px"><a href="privacy.html" target="_blank" rel="noopener" style="color:var(--sub)">개인정보처리방침</a></div>
+  </div>
 </div>
 
 <!-- 오버레이: 연·월 고르기 (달력 제목을 누르면 뜬다) -->
@@ -966,7 +983,7 @@
   var syncToken=null,syncTokenEnd=0,syncBusy=false,gisLoading=null;
   var syncTimer=null,syncLastTry=0,syncLoginHold=0,syncAutoErr='';
 
-  function syncEnabled(){try{return localStorage.getItem(SYNC_ON_KEY)==='1';}catch(e){return false;}}
+  function syncEnabled(){try{return localStorage.getItem(SYNC_ON_KEY)!=='0';}catch(e){return false;}}
   function loadSync(){var s=null;try{s=JSON.parse(localStorage.getItem(SYNC_KEY));}catch(e){}s=s||{};s.deleted=s.deleted||{};s.base=s.base||{};s.cats=s.cats||{};return s;}
   function saveSync(s){localStorage.setItem(SYNC_KEY,JSON.stringify(s));}
   function memoStamp(m){return m.updatedAt||new Date(m.date).getTime()||0;}
@@ -1126,7 +1143,7 @@
       google.accounts.oauth2.initTokenClient({
         client_id:SYNC_CLIENT,scope:SYNC_SCOPE,login_hint:email||undefined,prompt:email?'':'select_account',
         callback:function(r){
-          if(r.error||!r.access_token){no(syncErr(r.error==='access_denied'?'구글 로그인이 허용되지 않았어요.\n(시험 기간에는 등록된 계정만 쓸 수 있어요)':'구글 로그인에 실패했어요. ('+(r.error||'알 수 없음')+')'));return;}
+          if(r.error||!r.access_token){no(syncErr(r.error==='access_denied'?'구글 로그인이 허용되지 않았어요.':'구글 로그인에 실패했어요. ('+(r.error||'알 수 없음')+')'));return;}
           if(!google.accounts.oauth2.hasGrantedAllScopes(r,SYNC_SCOPE)){no(syncErr('드라이브 권한이 빠졌어요.\n다시 눌러 드라이브 항목을 체크해 주세요.'));return;}
           syncToken=r.access_token;syncTokenEnd=Date.now()+(Number(r.expires_in||3600)-120)*1000;ok(syncToken);
         },
@@ -1218,8 +1235,12 @@
   function syncNow(){
     if(syncBusy)return;
     try{checkUnsaved();}catch(e){alert(e.message);return;}
+    // 처음에는 무엇이 어디에 저장되는지 먼저 알린다. 읽는 동안 구글 로그인을 받아 두어 누르면 바로 창이 뜬다.
+    if(!loadSync().email){loadGis().catch(function(){});document.getElementById('overlay-sync').classList.remove('hidden');history.pushState({screen:'main'},'');return;}
     runSync(false);
   }
+  function closeSyncIntro(){document.getElementById('overlay-sync').classList.add('hidden');}
+  function syncConnect(){closeSyncIntro();if(!syncBusy)runSync(false);}
   function getDirty(){try{return localStorage.getItem(SYNC_DIRTY_KEY);}catch(e){return null;}}
   function runSync(auto){
     var dirty=getDirty(),known=tokenOk();   // known: 이미 계정을 확인한 로그인
@@ -1257,7 +1278,7 @@
   }
   function autoSoon(){clearTimeout(syncTimer);syncTimer=setTimeout(autoSync,1000);}
   function syncDirty(){
-    if(!syncEnabled())return;
+    if(!syncEnabled()||!loadSync().email)return;
     try{localStorage.setItem(SYNC_DIRTY_KEY,Date.now()+'-'+Math.random());}catch(e){}
     autoSoon();renderSyncUI();
   }
@@ -1293,8 +1314,9 @@ var path=e.composedPath();   // 누른 단추는 이미 다시 그려져 없을 
     var on=syncEnabled(),s=loadSync(),b=document.getElementById('sync-btn');
     b.style.display=on?'flex':'none';b.disabled=syncBusy;
     // 로그인이 끝났거나 문제가 있으면 다른 기기의 메모를 못 받고 있는 것이므로 꼭 보여 준다
+    var asked=false;try{asked=localStorage.getItem(SYNC_ON_KEY)==='1';}catch(e){}   // ?sync=1 로 일부러 켠 기기에만 연결하라고 권한다
     var need=on&&!syncBusy&&!!s.email&&(!tokenOk()||!!syncAutoErr),note=document.getElementById('sync-note');
-    note.style.display=on&&!syncBusy&&(need||!s.email)?'block':'none';
+    note.style.display=on&&!syncBusy&&(need||(asked&&!s.email))?'block':'none';
     note.textContent=!s.email?'다른 기기와 메모를 맞추려면 여기를 눌러 연결하세요':syncAutoErr?syncAutoErr.split('\n')[0]+' (눌러서 다시 하기)':'여기를 누르면 다른 기기의 새 메모를 받아요';
     b.classList.toggle('need',need);
     var pb=document.getElementById('pc-sync');pb.style.display=on?'':'none';pb.disabled=syncBusy;
@@ -1304,14 +1326,14 @@ var path=e.composedPath();   // 누른 단추는 이미 다시 그려져 없을 
     document.getElementById('sync-last').textContent=syncBusy?'동기화하는 중...':s.last?'마지막 동기화: '+new Date(s.last).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'아직 동기화하지 않았어요';
     document.getElementById('sync-off').style.display=s.email?'block':'none';
   }
-  // 시험 기간: 주소 끝에 ?sync=1 을 붙여 한 번 연 기기에만 ☁️ 가 보인다 (?sync=0 이면 다시 숨김)
+  // ☁️ 는 모두에게 보인다. 주소 끝에 ?sync=0 을 붙여 한 번 열면 그 기기에서는 숨기고, ?sync=1 이면 다시 보인다.
   function initSync(){
     var q=new URLSearchParams(location.search).get('sync');
-    try{if(q==='1')localStorage.setItem(SYNC_ON_KEY,'1');if(q==='0')localStorage.removeItem(SYNC_ON_KEY);}catch(e){}
+    try{if(q==='1')localStorage.setItem(SYNC_ON_KEY,'1');if(q==='0')localStorage.setItem(SYNC_ON_KEY,'0');}catch(e){}
     if(q!==null)history.replaceState(history.state,'',location.pathname);
     renderSyncUI();
     initAutoSync();
-    if(syncEnabled())loadGis().catch(function(){});   // 미리 받아 둬야 누른 즉시 로그인 창이 뜬다(팝업 차단 방지)
+    if(syncEnabled()&&loadSync().email)loadGis().catch(function(){});   // 미리 받아 둬야 누른 즉시 로그인 창이 뜬다. 연결하지 않은 사람은 구글에 접속하지 않는다
   }
 
   // ── 새 버전으로 스스로 바꾸기 ──
@@ -1364,6 +1386,7 @@ var path=e.composedPath();   // 누른 단추는 이미 다시 그려져 없을 
     document.addEventListener('visibilitychange',function(){ if(!document.hidden) checkNotifs(); });
     window.addEventListener('popstate',function(){
       if(!document.getElementById('overlay-photo').classList.contains('hidden')){closePhoto();history.pushState({},'');return;}
+      if(!document.getElementById('overlay-sync').classList.contains('hidden')){closeSyncIntro();return;}
       if(!document.getElementById('overlay-month').classList.contains('hidden')){closeMonthPick();history.pushState({},'');return;}
       if(!document.getElementById('overlay-cat').classList.contains('hidden')){closeCatPop();history.pushState({},'');return;}
       if(!document.getElementById('overlay-longpress').classList.contains('hidden')){closeLongPress();history.pushState({},'');return;}
