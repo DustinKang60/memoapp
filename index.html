@@ -132,6 +132,7 @@
     <div class="topbar">
       <div class="topbar-side">
         <button class="icon-btn" onclick="if(leaveOk())showScreen('archive')" style="font-size:24px;padding:2px">🗄️</button>
+        <button class="icon-btn" id="sync-btn" onclick="syncNow()" aria-label="구글 드라이브 동기화" style="display:none;font-size:24px;padding:2px">☁️</button>
       </div>
       <span class="topbar-title">메모장</span>
       <div class="topbar-side right">
@@ -263,6 +264,13 @@
         <span style="font-size:20px">💬</span>
         <span style="color:#3C1E1E;font-weight:700;font-size:15px">카카오톡으로 공유하기</span>
       </div>
+      <div id="sync-settings" style="display:none">
+        <div class="settings-sec">동기화</div>
+        <div class="settings-row">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0"><span>☁️</span><div style="min-width:0"><div id="sync-account" style="overflow:hidden;text-overflow:ellipsis"></div><div id="sync-last" style="color:#64748b;font-size:12px;margin-top:2px"></div></div></div>
+          <button class="btn-secondary" id="sync-off" onclick="syncDisconnect()" style="display:none;flex-shrink:0;padding:8px 12px;font-size:13px">연결 해제</button>
+        </div>
+      </div>
       <div class="settings-sec">데이터</div>
       <div class="settings-row">
         <div style="display:flex;align-items:center;gap:10px"><span>📊</span><span id="memo-count-settings">저장된 메모: 0개</span></div>
@@ -279,7 +287,7 @@
         <span style="font-size:18px">🗑️</span>
         <span style="color:#ef4444;font-size:15px;font-weight:600">모든 메모 삭제</span>
       </div>
-      <div style="text-align:center;margin-top:32px;font-size:12px;color:#64748b">메모장 v2.2 · 작은앱공방</div>
+      <div style="text-align:center;margin-top:32px;font-size:12px;color:#64748b">메모장 v2.3 · 작은앱공방</div>
     </div>
   </div>
 
@@ -537,12 +545,14 @@
     var ad=document.getElementById('appt-date'),at=document.getElementById('appt-time');
     if(ad)writeApptDate=ad.value;if(at)writeApptTime=at.value;
     var m={id:editId||Date.now(),category:writeCat,date:writeDate||new Date(),title:title||'(제목 없음)',content:content,weather:writeCat==='일기'?weatherData:undefined,images:writeImages.slice(),apptDate:writeCat==='약속'?writeApptDate:undefined,apptTime:writeCat==='약속'?writeApptTime:undefined,reminder:writeCat==='약속'?writeReminder:undefined,updatedAt:Date.now()};
+    var prev=editId&&memos.concat(archived).find(function(x){return x.id===editId;});
+    if(prev){m.updatedAt=Math.max(m.updatedAt,memoStamp(prev)+1);if(prev.movedAt)m.movedAt=prev.movedAt;if(prev.restoredAt)m.restoredAt=prev.restoredAt;}
     var fromArchive=document.getElementById('screen-write').dataset.fromArchive==='1';
     document.getElementById('screen-write').dataset.fromArchive='0';
     if(fromArchive){var updated=editId?archived.map(function(x){return x.id===m.id?m:x;}):[m].concat(archived);saveArchived(updated);if(writeCat==='약속'&&writeApptDate&&writeApptTime)scheduleNotif(m);showScreen('archive');}
     else{var updated=editId?memos.map(function(x){return x.id===m.id?m:x;}):[m].concat(memos);saveMemos(updated);if(writeCat==='약속'&&writeApptDate&&writeApptTime)scheduleNotif(m);showScreen('main');if(isPC()){openEdit(m.id);showToast('저장했어요');}}
   }
-  function deleteCurrent(){var fromArchive=document.getElementById('screen-write').dataset.fromArchive==='1';var pool=fromArchive?archived:memos;var m=pool.find(function(x){return x.id===editId;});if(!m)return;if(!confirm('"'+m.title+'"\n\n이 메모를 삭제할까요?'))return;cancelNotif(editId);document.getElementById('screen-write').dataset.fromArchive='0';if(fromArchive){saveArchived(archived.filter(function(x){return x.id!==editId;}));showScreen('archive');}else{saveMemos(memos.filter(function(x){return x.id!==editId;}));showScreen('main');}}
+  function deleteCurrent(){var fromArchive=document.getElementById('screen-write').dataset.fromArchive==='1';var pool=fromArchive?archived:memos;var m=pool.find(function(x){return x.id===editId;});if(!m)return;if(!confirm('"'+m.title+'"\n\n이 메모를 삭제할까요?'))return;cancelNotif(editId);document.getElementById('screen-write').dataset.fromArchive='0';if(fromArchive){saveArchived(archived.filter(function(x){return x.id!==editId;}));markDeleted([m]);showScreen('archive');}else{saveMemos(memos.filter(function(x){return x.id!==editId;}));markDeleted([m]);showScreen('main');}}
   function shareMemo(m){
     var mt=CAT_META[m.category]||{};
     var wLine=m.weather?'\n날씨: '+m.weather.i+' '+m.weather.l+' '+m.weather.tmin+'°~'+m.weather.tmax+'°C':'';
@@ -562,9 +572,9 @@
 
   function openLongPress(id,fromArchive){var pool=fromArchive?archived:memos;var m=pool.find(function(x){return x.id===id;});if(!m)return;var mt=CAT_META[m.category]||{icon:'🗂️',color:'#94a3b8'};document.getElementById('longpress-cat').innerHTML='<span style="color:'+mt.color+'">'+mt.icon+' '+esc(m.category)+'</span>';document.getElementById('longpress-title').textContent=m.title;var btn=document.getElementById('btn-lp-archive');if(fromArchive){btn.innerHTML='📋 메인으로 꺼내기';btn.style.cssText='width:100%;background:rgba(52,211,153,0.12);color:#34d399;border:1.5px solid #34d399;border-radius:14px;padding:12px;cursor:pointer;font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px';}else{btn.innerHTML='🗄️ 보관함에 넣기';btn.style.cssText='width:100%;background:rgba(99,102,241,0.15);color:#818cf8;border:1.5px solid #818cf8;border-radius:14px;padding:12px;cursor:pointer;font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px';}document.getElementById('overlay-longpress').dataset.fromArchive=fromArchive?'1':'0';document.getElementById('overlay-longpress').classList.remove('hidden');}
   function closeLongPress(){document.getElementById('overlay-longpress').classList.add('hidden');longPressId=null;}
-  function longPressArchive(){if(longPressId===editId&&!leaveOk())return;var id=longPressId;var fromArchive=document.getElementById('overlay-longpress').dataset.fromArchive==='1';document.getElementById('overlay-longpress').classList.add('hidden');longPressId=null;if(fromArchive){var m=archived.find(function(x){return x.id===id;});if(!m)return;saveArchived(archived.filter(function(x){return x.id!==id;}));saveMemos([m].concat(memos));renderArchive();showToast('📋 메인으로 꺼냈어요','#34d399');}else{var m=memos.find(function(x){return x.id===id;});if(!m)return;saveMemos(memos.filter(function(x){return x.id!==id;}));saveArchived([m].concat(archived));renderMemoList();showToast('🗄️ 보관함에 넣었어요','#818cf8');}}
+  function longPressArchive(){if(longPressId===editId&&!leaveOk())return;var id=longPressId;var fromArchive=document.getElementById('overlay-longpress').dataset.fromArchive==='1';document.getElementById('overlay-longpress').classList.add('hidden');longPressId=null;if(fromArchive){var m=archived.find(function(x){return x.id===id;});if(!m)return;m=Object.assign({},m,{movedAt:Math.max(Date.now(),(m.movedAt||0)+1)});saveArchived(archived.filter(function(x){return x.id!==id;}));saveMemos([m].concat(memos));renderArchive();showToast('📋 메인으로 꺼냈어요','#34d399');}else{var m=memos.find(function(x){return x.id===id;});if(!m)return;m=Object.assign({},m,{movedAt:Math.max(Date.now(),(m.movedAt||0)+1)});saveMemos(memos.filter(function(x){return x.id!==id;}));saveArchived([m].concat(archived));renderMemoList();showToast('🗄️ 보관함에 넣었어요','#818cf8');}}
   function longPressShare(){var id=longPressId;var fromArchive=document.getElementById('overlay-longpress').dataset.fromArchive==='1';var pool=fromArchive?archived:memos;var m=pool.find(function(x){return x.id===id;});document.getElementById('overlay-longpress').classList.add('hidden');longPressId=null;if(m)shareMemo(m);}
-  function longPressDelete(){var id=longPressId;var fromArchive=document.getElementById('overlay-longpress').dataset.fromArchive==='1';var pool=fromArchive?archived:memos;var m=pool.find(function(x){return x.id===id;});document.getElementById('overlay-longpress').classList.add('hidden');longPressId=null;if(!m)return;if(confirm('"'+m.title+'"\n\n이 메모를 삭제할까요?')){cancelNotif(id);if(fromArchive){saveArchived(archived.filter(function(x){return x.id!==id;}));renderArchive();}else{saveMemos(memos.filter(function(x){return x.id!==id;}));renderMemoList();}}}
+  function longPressDelete(){var id=longPressId;var fromArchive=document.getElementById('overlay-longpress').dataset.fromArchive==='1';var pool=fromArchive?archived:memos;var m=pool.find(function(x){return x.id===id;});document.getElementById('overlay-longpress').classList.add('hidden');longPressId=null;if(!m)return;if(confirm('"'+m.title+'"\n\n이 메모를 삭제할까요?')){cancelNotif(id);if(fromArchive){saveArchived(archived.filter(function(x){return x.id!==id;}));renderArchive();}else{saveMemos(memos.filter(function(x){return x.id!==id;}));renderMemoList();}markDeleted([m]);}}
 
   function renderSettings(){document.getElementById('dark-toggle').checked=settings.isDark;document.getElementById('font-select').value=settings.font;document.getElementById('font-size-val').textContent=settings.fontSize;document.getElementById('memo-count-settings').textContent='저장된 메모: '+memos.length+'개 (보관함: '+archived.length+'개)';renderCatListSettings();}
   function renderCatListSettings(){document.getElementById('cat-list-settings').innerHTML=settings.cats.map(function(cat){var mt=CAT_META[cat]||{icon:'🗂️',color:'#94a3b8'};return '<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #2d3154"><span style="display:flex;align-items:center;gap:8px"><span style="width:10px;height:10px;border-radius:50%;background:'+mt.color+';display:inline-block"></span>'+mt.icon+' '+esc(cat)+'</span>'+(!DEFAULT_CATS.includes(cat)?'<button onclick="removeCat(\''+cat+'\')" style="background:none;border:none;color:#ef4444;cursor:pointer;font-size:20px;line-height:1">×</button>':'')+'</div>';}).join('');}
@@ -573,16 +583,16 @@
   function changeFontSize(d){settings.fontSize=Math.min(22,Math.max(12,settings.fontSize+d));document.getElementById('font-size-val').textContent=settings.fontSize;document.body.style.fontSize=settings.fontSize+'px';applyWriteBtnSize();saveSettings();}
   // 메모작성 버튼은 글씨 크기를 1px씩 따라가면 변화가 안 보여서 3단계로 나눈다. 12~14 작게, 15~18 보통, 19~22 크게
   function applyWriteBtnSize(){var s=settings.fontSize,b=document.getElementById('write-btn');b.classList.remove('sz-s','sz-m','sz-l');b.classList.add(s<=14?'sz-s':s<=18?'sz-m':'sz-l');}
-  function addCat(){var v=document.getElementById('new-cat-input').value.trim();if(!v||settings.cats.includes(v))return;settings.cats.push(v);saveSettings();document.getElementById('new-cat-input').value='';renderCatListSettings();}
-  function removeCat(cat){settings.cats=settings.cats.filter(function(c){return c!==cat;});saveSettings();renderCatListSettings();}
+  function addCat(){var v=document.getElementById('new-cat-input').value.trim();if(!v||settings.cats.includes(v))return;settings.cats.push(v);saveSettings();markCat(v,true);document.getElementById('new-cat-input').value='';renderCatListSettings();}
+  function removeCat(cat){settings.cats=settings.cats.filter(function(c){return c!==cat;});saveSettings();markCat(cat,false);renderCatListSettings();}
   function shareApp(){
     if(navigator.share) navigator.share({title:'메모장',url:window.location.href});
     else alert('카카오톡 앱 연동은 실제 배포 시 설정됩니다.');
   }
   function exportData(){var data={version:'1.0',exportedAt:new Date().toLocaleString('ko-KR'),memos:memos.map(function(m){return Object.assign({},m,{date:m.date.toISOString()});}),archived:archived.map(function(m){return Object.assign({},m,{date:m.date.toISOString()});})};var blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});var url=URL.createObjectURL(blob);var a=document.createElement('a');a.href=url;a.download='메모장_백업_'+new Date().toISOString().slice(0,10)+'.json';a.click();URL.revokeObjectURL(url);alert('✅ 내보내기 완료!\n메모 '+memos.length+'개 + 보관함 '+archived.length+'개가 저장됐어요.');}
   function importData(){importInput.click();}
-  function onImportFile(input){var file=input.files[0];if(!file)return;var reader=new FileReader();reader.onload=function(ev){try{var data=JSON.parse(ev.target.result);if(!data.memos||!Array.isArray(data.memos)){alert('❌ 올바른 백업 파일이 아니에요.');return;}var restoredMemos=data.memos.map(function(m){return Object.assign({},m,{date:new Date(m.date)});});var restoredArchived=(data.archived||[]).map(function(m){return Object.assign({},m,{date:new Date(m.date)});});if(confirm('메모 '+restoredMemos.length+'개 + 보관함 '+restoredArchived.length+'개를 복원할까요?\n현재 데이터와 합쳐집니다.')){var existIds=new Set(memos.map(function(m){return m.id;}));var merged=memos.concat(restoredMemos.filter(function(m){return!existIds.has(m.id);}));merged.sort(function(a,b){return b.date-a.date;});saveMemos(merged);var existArchIds=new Set(archived.map(function(m){return m.id;}));var mergedArch=archived.concat(restoredArchived.filter(function(m){return!existArchIds.has(m.id);}));saveArchived(mergedArch);renderSettings();alert('✅ 복원 완료!');}}catch(e){alert('❌ 파일을 읽는 중 오류가 발생했어요.');}};reader.readAsText(file);input.value='';}
-  function deleteAll(){if(confirm('모든 메모를 삭제할까요?\n(보관함은 유지됩니다)\n\n삭제 전 내보내기를 먼저 해두세요!')){saveMemos([]);renderSettings();}}
+  function onImportFile(input){var file=input.files[0];if(!file)return;var reader=new FileReader();reader.onload=function(ev){try{var data=JSON.parse(ev.target.result);if(!data.memos||!Array.isArray(data.memos)){alert('❌ 올바른 백업 파일이 아니에요.');return;}var restoredMemos=data.memos.map(function(m){return Object.assign({},m,{date:new Date(m.date)});});var restoredArchived=(data.archived||[]).map(function(m){return Object.assign({},m,{date:new Date(m.date)});});if(confirm('메모 '+restoredMemos.length+'개 + 보관함 '+restoredArchived.length+'개를 복원할까요?\n현재 데이터와 합쳐집니다.')){var existIds=new Set(memos.concat(archived).map(function(m){return m.id;})),gone=loadSync().deleted;var fresh=function(m){if(existIds.has(m.id))return false;existIds.add(m.id);m.restoredAt=Math.max(Date.now(),(gone[m.id]||0)+1);return true;};var merged=memos.concat(restoredMemos.filter(fresh));merged.sort(function(a,b){return b.date-a.date;});saveMemos(merged);var mergedArch=archived.concat(restoredArchived.filter(fresh));saveArchived(mergedArch);renderSettings();alert('✅ 복원 완료!');}}catch(e){alert('❌ 파일을 읽는 중 오류가 발생했어요.');}};reader.readAsText(file);input.value='';}
+  function deleteAll(){if(confirm('모든 메모를 삭제할까요?\n(보관함은 유지됩니다)\n\n삭제 전 내보내기를 먼저 해두세요!')){var gone=memos;saveMemos([]);markDeleted(gone);renderSettings();}}
 
   function scheduleNotif(m){
     if(!('Notification' in window)) return;
@@ -598,7 +608,9 @@
       rest.push({id:m.id,title:'⏰ 약속 '+label+'!',body:m.title,notifTime:notifMs});
       localStorage.setItem('memoapp_notifs',JSON.stringify(rest));
       if(navigator.serviceWorker&&navigator.serviceWorker.controller){
-        navigator.serviceWorker.controller.postMessage({type:'SCHEDULE_NOTIFICATION',id:m.id,title:'⏰ 약속 '+label+'!',body:m.title,notifTime:notifMs});
+        // setTimeout 은 약 24.8일을 넘기면 바로 울려 버린다 → 먼 약속은 목록에만 두고 앱의 주기 확인(checkNotifs)에 맡긴다
+        if(notifMs-Date.now()<2147483647)navigator.serviceWorker.controller.postMessage({type:'SCHEDULE_NOTIFICATION',id:m.id,title:'⏰ 약속 '+label+'!',body:m.title,notifTime:notifMs});
+        else navigator.serviceWorker.controller.postMessage({type:'CANCEL_NOTIFICATION',id:m.id});
       }
       var ts=new Date(notifMs).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
       alert('✅ 알림 예약 완료!\n'+ts+'에 알려드릴게요.\n\n※ 휴대폰이 절전이거나 앱이 완전히 닫혀 있으면 제때 못 울릴 수 있어요.\n그런 경우엔 앱을 여는 즉시 알려드립니다.');
@@ -636,6 +648,293 @@
     localStorage.setItem('memoapp_notifs',JSON.stringify(remaining));
   }
 
+  // ══ 구글 드라이브 동기화 ═════════════════════════════════════
+  // 본인 드라이브의 '메모장_동기화.json' 하나와 이 기기의 메모를 합친다. ☁️ 를 누를 때만 움직인다.
+  // · 같은 메모는 updatedAt 이 늦은 쪽, 보관함 위치는 movedAt 이 늦은 쪽을 따른다.
+  // · 한쪽에 없다는 이유로 지우지 않는다. 지운 기록(deleted)이 있을 때만 지운다.
+  // · base[id] = 마지막으로 드라이브와 맞춘 updatedAt. 양쪽 다 base 와 다르면 둘 다 고친 것(충돌)이다.
+  var SYNC_KEY='memoapp_sync_v1', SYNC_ON_KEY='memoapp_sync_on';
+  var SYNC_CLIENT='287749442257-135f6j2aec2fprd5ackh514uojep7h05.apps.googleusercontent.com';
+  var SYNC_SCOPE='https://www.googleapis.com/auth/drive.file';
+  var SYNC_FILE='메모장_동기화.json', SYNC_FORMAT=1;
+  var DRIVE='https://www.googleapis.com/drive/v3', DRIVE_UP='https://www.googleapis.com/upload/drive/v3';
+  var syncToken=null,syncTokenEnd=0,syncBusy=false,gisLoading=null;
+
+  function syncEnabled(){try{return localStorage.getItem(SYNC_ON_KEY)==='1';}catch(e){return false;}}
+  function loadSync(){var s=null;try{s=JSON.parse(localStorage.getItem(SYNC_KEY));}catch(e){}s=s||{};s.deleted=s.deleted||{};s.base=s.base||{};s.cats=s.cats||{};return s;}
+  function saveSync(s){localStorage.setItem(SYNC_KEY,JSON.stringify(s));}
+  function memoStamp(m){return m.updatedAt||new Date(m.date).getTime()||0;}
+  function memoAlive(m){return Math.max(memoStamp(m),m.movedAt||0,m.restoredAt||0);}
+
+  // 지운 메모 기록. 기기끼리 시계가 조금 달라도 삭제가 지도록 그 메모의 마지막 시각보다 늦게 적는다.
+  function markDeleted(list){
+    if(!list.length)return;
+    try{var s=loadSync();list.forEach(function(m){s.deleted[m.id]=Math.max(Date.now(),memoAlive(m)+1);});saveSync(s);}
+    catch(e){showToast('⚠️ 삭제 기록을 남기지 못했어요','#ef4444');}
+  }
+  // 종류 추가·제거 기록 (기본 5종은 기기별 설정으로 두고, 직접 만든 종류만 맞춘다)
+  function markCat(cat,on){
+    if(DEFAULT_CATS.includes(cat))return;
+    try{var s=loadSync();s.cats[cat]={on:on,t:Date.now()};saveSync(s);}catch(e){}
+  }
+
+  // ── 합치기 (화면·통신과 무관한 계산) ──
+  function memoBody(m){return JSON.stringify([m.category,new Date(m.date).getTime(),m.title,m.content,m.weather||null,m.images||[],m.apptDate||'',m.apptTime||'',m.reminder==null?null:m.reminder]);}
+  function mergeSync(local,remote,base){
+    var L={},R={},ids={},out={memos:[],archived:[],deleted:{},cats:{},seen:{},conflicts:0};
+    function put(box,list,arch){list.forEach(function(m){var o=box[m.id];if(!o||memoStamp(m)>memoStamp(o.m))box[m.id]={m:m,arch:arch};ids[m.id]=1;});}
+    put(L,local.memos,false);put(L,local.archived,true);put(R,remote.memos,false);put(R,remote.archived,true);
+    [local.deleted,remote.deleted].forEach(function(d){Object.keys(d).forEach(function(id){out.deleted[id]=Math.max(out.deleted[id]||0,d[id]);});});
+    var nextId=Date.now();
+    Object.keys(ids).forEach(function(id){
+      var a=L[id],b=R[id],win=a||b,arch=win.arch,m=win.m,copy=null;
+      if(b)out.seen[id]=memoStamp(b.m);
+      if(a&&b){
+        var sa=memoStamp(a.m),sb=memoStamp(b.m),same=memoBody(a.m)===memoBody(b.m);
+        win=sb>sa?b:a;
+        if(!same&&(sa===sb||(sa!==base[id]&&sb!==base[id])))copy=win===a?b.m:a.m;
+        var ma=a.m.movedAt||0,mb=b.m.movedAt||0;
+        arch=ma===mb?(a.arch||b.arch):(ma>mb?a.arch:b.arch);
+        m=Object.assign({},win.m);
+        if(ma||mb)m.movedAt=Math.max(ma,mb);
+        var ra=Math.max(a.m.restoredAt||0,b.m.restoredAt||0);if(ra)m.restoredAt=ra;
+      }
+      if(out.deleted[id]){
+        if(memoAlive(m)<=out.deleted[id])return;
+        delete out.deleted[id];
+      }
+      (arch?out.archived:out.memos).push(m);
+      if(copy){
+        while(ids[nextId]||out.deleted[nextId])nextId++;
+        var c=Object.assign({},copy,{id:nextId,title:copy.title+' (충돌 사본)',conflict:true});
+        nextId++;delete c.movedAt;delete c.restoredAt;
+        (arch?out.archived:out.memos).push(c);out.conflicts++;
+      }
+    });
+    [local.cats,remote.cats].forEach(function(cs){Object.keys(cs).forEach(function(k){var o=out.cats[k],n=cs[k];if(!o||n.t>o.t||(n.t===o.t&&n.on))out.cats[k]={on:!!n.on,t:n.t};});});
+    return out;
+  }
+  // 파일 내용 확인. 하나라도 이상하면 null → 덮어쓰지 않고 멈춘다.
+  function parseSyncFile(text){
+    var d;try{d=JSON.parse(text);}catch(e){return null;}
+    if(!d||d.app!=='memoapp'||!Array.isArray(d.memos)||!Array.isArray(d.archived)||!d.deleted||typeof d.deleted!=='object')return null;
+    if(d.format>SYNC_FORMAT)return {newer:true};
+    var ok=d.memos.concat(d.archived).every(function(m){return m&&Number.isFinite(m.id)&&!isNaN(new Date(m.date).getTime())&&typeof m.title==='string'&&typeof m.content==='string'&&typeof m.category==='string'&&(m.images==null||(Array.isArray(m.images)&&m.images.every(function(x){return typeof x==='string'&&/^data:image\/[a-z+.-]+;base64,[A-Za-z0-9+\/=]*$/.test(x);})));});
+    if(!ok)return null;
+    if(!Object.keys(d.deleted).every(function(k){return Number.isFinite(d.deleted[k]);}))return null;
+    function dt(m){return Object.assign({},m,{date:new Date(m.date)});}
+    var cats={};Object.keys(d.cats||{}).forEach(function(k){var c=d.cats[k];if(c&&Number.isFinite(c.t)&&!/[<>"'\\&]/.test(k)&&!DEFAULT_CATS.includes(k))cats[k]={on:!!c.on,t:c.t};});
+    return {memos:d.memos.map(dt),archived:d.archived.map(dt),deleted:d.deleted,cats:cats};
+  }
+  function syncBody(d){
+    function byId(a,b){return a.id-b.id;}
+    function sorted(o){var r={};Object.keys(o).sort().forEach(function(k){r[k]=o[k];});return r;}
+    return {app:'memoapp',format:SYNC_FORMAT,memos:d.memos.slice().sort(byId),archived:d.archived.slice().sort(byId),deleted:sorted(d.deleted),cats:sorted(d.cats)};
+  }
+  function localCats(s){
+    var c=Object.assign({},s.cats);
+    settings.cats.forEach(function(k){if(!DEFAULT_CATS.includes(k)&&!(c[k]&&c[k].on))c[k]={on:true,t:c[k]?c[k].t:0};});
+    return c;
+  }
+
+  // ── 합친 결과를 이 기기에 저장 (넘치면 전부 원래대로) ──
+  function applySync(r){
+    var keys=[STORAGE_KEY,ARCHIVE_KEY,SETTINGS_KEY,SYNC_KEY],old=keys.map(function(k){return localStorage.getItem(k);});
+    var s=loadSync(),oldCats=settings.cats;
+    s.deleted=r.deleted;s.cats=r.cats;s.base=Object.assign({},r.seen);
+    var cats=settings.cats.filter(function(k){return !(r.cats[k]&&!r.cats[k].on);});
+    Object.keys(r.cats).forEach(function(k){if(r.cats[k].on&&!cats.includes(k))cats.push(k);});
+    try{
+      settings.cats=cats;
+      localStorage.setItem(STORAGE_KEY,JSON.stringify(r.memos));
+      localStorage.setItem(ARCHIVE_KEY,JSON.stringify(r.archived));
+      saveSettings();saveSync(s);
+    }catch(e){
+      settings.cats=oldCats;
+      keys.forEach(function(k){localStorage.removeItem(k);});
+      keys.forEach(function(k,i){if(old[i]!=null)localStorage.setItem(k,old[i]);});
+      throw syncErr('이 기기의 저장 공간이 모자라요.\n메모는 원래대로 두었고, 드라이브에도 올리지 않았어요.\n사진이 든 메모를 정리한 뒤 다시 눌러 주세요.');
+    }
+    var before={};memos.concat(archived).forEach(function(m){before[m.id]=m;});
+    memos=r.memos;archived=r.archived;idbSave(memos);
+    syncNotifs(before);
+    refreshAfterSync(before);
+  }
+  // 다른 기기에서 온 약속도 이 기기에서 울리게 한다. 내용이 바뀐 것만 손대므로 이미 울린 알림은 다시 안 울린다.
+  function syncNotifs(before){
+    var stored=JSON.parse(localStorage.getItem('memoapp_notifs')||'[]'),now=Date.now(),add=[],drop={};
+    function key(m){return m&&m.category==='약속'?[m.apptDate,m.apptTime,m.reminder,m.title].join('|'):'';}
+    var all={};memos.concat(archived).forEach(function(m){all[m.id]=m;});
+    Object.keys(before).forEach(function(id){if(!all[id])drop[id]=1;});
+    Object.keys(all).forEach(function(id){
+      var m=all[id];if(m.conflict||key(m)===key(before[id]))return;
+      drop[id]=1;
+      if(m.category!=='약속'||!m.apptDate||!m.apptTime)return;
+      var rem=m.reminder==null?60:m.reminder,t=new Date(m.apptDate+'T'+m.apptTime).getTime()-rem*60000;
+      if(!(t>now))return;
+      add.push({id:m.id,title:'⏰ 약속 '+({180:'3시간 전',60:'1시간 전',30:'30분 전'}[rem]||rem+'분 전')+'!',body:m.title,notifTime:t});
+    });
+    if(!Object.keys(drop).length)return;
+    try{localStorage.setItem('memoapp_notifs',JSON.stringify(stored.filter(function(n){return !drop[n.id];}).concat(add)));}catch(e){showToast('⚠️ 약속 알림을 저장하지 못했어요','#ef4444');return;}
+    var sw=navigator.serviceWorker&&navigator.serviceWorker.controller;
+    if(sw)Object.keys(drop).forEach(function(id){sw.postMessage({type:'CANCEL_NOTIFICATION',id:Number(id)});});
+    if(!add.length||!('Notification' in window))return;
+    // setTimeout 은 약 24.8일을 넘기면 바로 울려 버린다 → 먼 약속은 목록에만 두고 앱의 주기 확인에 맡긴다
+    function toSW(){if(sw)add.forEach(function(n){if(n.notifTime-Date.now()<2147483647)sw.postMessage(Object.assign({type:'SCHEDULE_NOTIFICATION'},n));});}
+    if(Notification.permission==='granted')toSW();
+    else if(Notification.permission==='default')Notification.requestPermission().then(function(p){if(p==='granted')toSW();});
+  }
+  function refreshAfterSync(before){
+    if(writeOpen()&&editId){
+      var w=document.getElementById('screen-write'),id=editId,wasArch=w.dataset.fromArchive==='1';
+      var m=memos.find(function(x){return x.id===id;}),a=m?null:archived.find(function(x){return x.id===id;});
+      if(!m&&!a){w.dataset.fromArchive='0';editId=null;showScreen('main');}
+      else if(wasArch!==!!a||memoBody(m||a)!==memoBody(before[id])){editId=null;if(a)openEditArchive(id);else openEdit(id);}
+    }
+    renderAll();markSel();
+    if(document.getElementById('screen-archive').classList.contains('active'))renderArchive();
+    if(document.getElementById('screen-search').classList.contains('active'))doSearch();
+    if(document.getElementById('screen-settings').classList.contains('active'))renderSettings();
+  }
+
+  // ── 구글 로그인·드라이브 통신 ──
+  function syncErr(msg){var e=new Error(msg);e.sync=true;return e;}
+  function loadGis(){
+    if(window.google&&google.accounts&&google.accounts.oauth2)return Promise.resolve();
+    if(!gisLoading)gisLoading=new Promise(function(ok,no){
+      var s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;
+      s.onload=function(){ok();};
+      s.onerror=function(){gisLoading=null;s.remove();no(syncErr('구글에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.'));};
+      document.head.appendChild(s);
+    });
+    return gisLoading;
+  }
+  function getToken(){
+    if(syncToken&&Date.now()<syncTokenEnd)return Promise.resolve(syncToken);
+    return loadGis().then(function(){return new Promise(function(ok,no){
+      var email=loadSync().email;
+      google.accounts.oauth2.initTokenClient({
+        client_id:SYNC_CLIENT,scope:SYNC_SCOPE,login_hint:email||undefined,prompt:email?'':'select_account',
+        callback:function(r){
+          if(r.error||!r.access_token){no(syncErr(r.error==='access_denied'?'구글 로그인이 허용되지 않았어요.\n(시험 기간에는 등록된 계정만 쓸 수 있어요)':'구글 로그인에 실패했어요. ('+(r.error||'알 수 없음')+')'));return;}
+          if(!google.accounts.oauth2.hasGrantedAllScopes(r,SYNC_SCOPE)){no(syncErr('드라이브 권한이 빠졌어요.\n다시 눌러 드라이브 항목을 체크해 주세요.'));return;}
+          syncToken=r.access_token;syncTokenEnd=Date.now()+(Number(r.expires_in||3600)-120)*1000;ok(syncToken);
+        },
+        error_callback:function(e){no(syncErr(e&&e.type==='popup_failed_to_open'?'로그인 창이 막혔어요. 팝업을 허용한 뒤 다시 눌러 주세요.':'로그인 창이 닫혀서 동기화하지 않았어요.'));}
+      }).requestAccessToken();
+    });});
+  }
+  function driveFetch(url,opt,ms){
+    opt=opt||{};var ac=new AbortController(),t=setTimeout(function(){ac.abort();},ms||30000);
+    opt.headers=Object.assign({Authorization:'Bearer '+syncToken},opt.headers||{});opt.signal=ac.signal;opt.cache='no-store';
+    // 본문까지 다 받은 뒤에 시간 제한을 푼다
+    return fetch(url,opt).then(function(r){return r.text().then(function(x){return {ok:r.ok,status:r.status,text:x,location:r.headers.get('Location')};});})
+      .catch(function(){throw syncErr('드라이브와 연결이 끊겼어요. 잠시 뒤 다시 눌러 주세요.');})
+      .finally(function(){clearTimeout(t);})
+      .then(function(r){
+        if(r.ok||r.status===404)return r;
+        if(r.status===401){syncToken=null;throw syncErr('로그인 시간이 지났어요. ☁️ 를 한 번 더 눌러 주세요.');}
+        if(/storageQuotaExceeded/.test(r.text))throw syncErr('구글 드라이브 용량이 가득 찼어요.');
+        if(/accessNotConfigured|SERVICE_DISABLED/.test(r.text))throw syncErr('구글 프로젝트에서 Drive API 가 꺼져 있어요.');
+        throw syncErr('드라이브 오류가 났어요. ('+r.status+') 잠시 뒤 다시 눌러 주세요.');
+      });
+  }
+  // 표식(appProperties)으로 찾으므로 옮기거나 이름을 바꿔도 찾는다. 여러 개면 모든 기기가 가장 먼저 만든 것을 쓴다.
+  function findFile(savedId){
+    var q=encodeURIComponent("appProperties has { key='memoapp' and value='sync' } and trashed=false");
+    return driveFetch(DRIVE+'/files?spaces=drive&pageSize=10&orderBy=createdTime&fields=files(id,name,version)&q='+q).then(function(r){
+      if(!r.ok)throw syncErr('드라이브에서 파일을 찾지 못했어요. 다시 눌러 주세요.');
+      var f=JSON.parse(r.text).files[0];if(f||!savedId)return f||null;
+      // 방금 만든 파일은 검색에 늦게 잡힐 수 있다
+      return driveFetch(DRIVE+'/files/'+encodeURIComponent(savedId)+'?fields=id,name,version,trashed').then(function(r2){if(!r2.ok)return null;var g=JSON.parse(r2.text);return g.trashed?null:g;});
+    });
+  }
+  function readFile(f){
+    return driveFetch(DRIVE+'/files/'+encodeURIComponent(f.id)+'?alt=media',null,120000).then(function(r){
+      if(!r.ok)throw syncErr('드라이브 파일을 읽지 못했어요. 다시 눌러 주세요.');
+      var d=parseSyncFile(r.text);
+      if(!d)throw syncErr('드라이브의 「'+f.name+'」 파일이 깨져 있어요.\n덮어쓰지 않고 멈췄고, 이 기기의 메모는 그대로예요.\n\n드라이브에서 그 파일을 이전 버전으로 되돌리거나 휴지통에 넣은 뒤 다시 눌러 주세요.');
+      if(d.newer)throw syncErr('다른 기기의 메모장이 더 새 버전이에요.\n이 기기의 앱을 완전히 닫았다가 다시 열어 주세요.');
+      return d;
+    });
+  }
+  function writeFile(id,text){
+    var meta=id?{}:{name:SYNC_FILE,mimeType:'application/json',appProperties:{memoapp:'sync'}};
+    return driveFetch(DRIVE_UP+'/files'+(id?'/'+encodeURIComponent(id):'')+'?uploadType=resumable&fields=id',{method:id?'PATCH':'POST',headers:{'Content-Type':'application/json; charset=UTF-8','X-Upload-Content-Type':'application/json'},body:JSON.stringify(meta)}).then(function(r){
+      if(!r.ok||!r.location)throw syncErr('드라이브에 올리지 못했어요. 다시 눌러 주세요.');
+      return driveFetch(r.location,{method:'PUT',headers:{'Content-Type':'application/json'},body:text},180000);
+    }).then(function(r){
+      if(!r.ok)throw syncErr('드라이브에 올리지 못했어요. 다시 눌러 주세요.');
+      return JSON.parse(r.text).id;
+    });
+  }
+  function checkUnsaved(){if(writeOpen()&&snapWrite()!==writeSnap)throw syncErr('저장하지 않은 글이 있어요.\n먼저 저장한 뒤 ☁️ 를 눌러 주세요.');}
+
+  // 받기 → 합치기 → 이 기기에 저장 → 올리기. 올리기 직전에 그사이 파일이 바뀌었으면 처음부터 한 번 더 한다.
+  function syncRound(tries){
+    return findFile(loadSync().fileId).then(function(f){
+      return (f?readFile(f):Promise.resolve(null)).then(function(remote){
+        checkUnsaved();
+        var s=loadSync();
+        var r=mergeSync({memos:memos,archived:archived,deleted:s.deleted,cats:localCats(s)},remote||{memos:[],archived:[],deleted:{},cats:{}},s.base);
+        applySync(r);
+        var body=syncBody(r),text=JSON.stringify(Object.assign({savedAt:new Date().toISOString()},body));
+        var stamps={};r.memos.concat(r.archived).forEach(function(m){stamps[m.id]=memoStamp(m);});
+        function done(id){var s2=loadSync();s2.base=stamps;s2.fileId=id;s2.last=Date.now();try{saveSync(s2);}catch(e){}return r;}
+        if(remote&&JSON.stringify(syncBody(remote))===JSON.stringify(body))return done(f.id);
+        return findFile(f&&f.id).then(function(now){
+          if((now&&now.id)!==(f&&f.id)||(now&&now.version)!==(f&&f.version)){
+            if(tries>0)return syncRound(tries-1).then(function(r2){r2.conflicts+=r.conflicts;return r2;});
+            throw syncErr('다른 기기가 동시에 동기화하고 있어요. 잠시 뒤 다시 눌러 주세요.');
+          }
+          return writeFile(f&&f.id,text).then(done);
+        });
+      });
+    });
+  }
+  function checkAccount(){
+    return driveFetch(DRIVE+'/about?fields=user(emailAddress)').then(function(r){
+      var email=r.ok&&(JSON.parse(r.text).user||{}).emailAddress,s=loadSync();
+      if(!email)throw syncErr('구글 계정을 확인하지 못했어요. 다시 눌러 주세요.');
+      if(s.email&&s.email!==email&&!confirm('지금까지 쓰던 계정과 달라요.\n\n이전: '+s.email+'\n지금: '+email+'\n\n이 기기의 메모를 지금 계정의 드라이브와 합칠까요?')){syncToken=null;throw syncErr('동기화하지 않았어요.');}
+      if(s.email!==email){s.email=email;delete s.fileId;saveSync(s);}
+    });
+  }
+  function syncNow(){
+    if(syncBusy)return;
+    try{checkUnsaved();}catch(e){alert(e.message);return;}
+    syncBusy=true;renderSyncUI();
+    getToken().then(checkAccount).then(function(){return syncRound(2);}).then(function(r){
+      showToast('☁️ 동기화했어요 (메모 '+r.memos.length+' · 보관함 '+r.archived.length+')','#34d399');
+      if(r.conflicts)alert('양쪽에서 함께 고친 메모가 '+r.conflicts+'개 있어요.\n나중에 고친 쪽을 남기고, 다른 쪽은 「(충돌 사본)」으로 남겨 두었어요.');
+    }).catch(function(e){
+      if(!e.sync)console.error(e);
+      alert('☁️ '+(e.sync?e.message:'동기화 중 문제가 생겼어요. 다시 눌러 주세요.'));
+    }).then(function(){syncBusy=false;renderSyncUI();});
+  }
+  // 이 기기에서만 잊는다. 구글 쪽 권한까지 취소하면 다른 기기의 연결도 함께 끊긴다.
+  function syncDisconnect(){
+    if(syncBusy)return;
+    if(!confirm('이 기기의 구글 연결을 해제할까요?\n\n이 기기의 메모와 드라이브의 파일은 그대로 남아요.'))return;
+    var s=loadSync();delete s.email;delete s.fileId;delete s.last;saveSync(s);syncToken=null;renderSyncUI();showToast('연결을 해제했어요');
+  }
+  function renderSyncUI(){
+    var on=syncEnabled(),s=loadSync(),b=document.getElementById('sync-btn');
+    b.style.display=on?'flex':'none';b.disabled=syncBusy;b.textContent=syncBusy?'⏳':'☁️';
+    document.getElementById('sync-settings').style.display=on?'block':'none';
+    document.getElementById('sync-account').textContent=s.email||'연결된 계정 없음';
+    document.getElementById('sync-last').textContent=syncBusy?'동기화하는 중...':s.last?'마지막 동기화: '+new Date(s.last).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'아직 동기화하지 않았어요';
+    document.getElementById('sync-off').style.display=s.email?'block':'none';
+  }
+  // 시험 기간: 주소 끝에 ?sync=1 을 붙여 한 번 연 기기에만 ☁️ 가 보인다 (?sync=0 이면 다시 숨김)
+  function initSync(){
+    var q=new URLSearchParams(location.search).get('sync');
+    try{if(q==='1')localStorage.setItem(SYNC_ON_KEY,'1');if(q==='0')localStorage.removeItem(SYNC_ON_KEY);}catch(e){}
+    if(q!==null)history.replaceState(history.state,'',location.pathname);
+    renderSyncUI();
+    if(syncEnabled())loadGis().catch(function(){});   // 미리 받아 둬야 누른 즉시 로그인 창이 뜬다(팝업 차단 방지)
+  }
+
   (function init(){
     var s=loadSettings();
     if(s){settings.isDark=s.isDark!=null?s.isDark:true;settings.font=s.font||'Noto Sans KR';settings.fontSize=s.fontSize||15;settings.cats=s.categories||s.cats||DEFAULT_CATS.slice();}
@@ -648,6 +947,7 @@
     var al=document.createElement('link'); al.rel='apple-touch-icon'; al.href='/memoapp/icons/icon-192x192.png';
     document.head.appendChild(al);
     history.replaceState({screen:'main'},'');
+    initSync();
     checkNotifs();
     setInterval(checkNotifs,60000);
     // 앱으로 돌아온 즉시 확인한다. (60초 주기만 두면 복귀 후 최대 1분을 더 기다린다.
