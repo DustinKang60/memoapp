@@ -504,7 +504,7 @@
         <span style="font-size:18px">🗑️</span>
         <span style="color:var(--red);font-size:15px;font-weight:600">모든 메모 삭제</span>
       </div>
-      <div style="text-align:center;margin-top:32px;font-size:12px;color:var(--sub)">메모장 v2.5 · 작은앱공방</div>
+      <div style="text-align:center;margin-top:32px;font-size:12px;color:var(--sub)">메모장 v2.6 · 작은앱공방</div>
     </div>
   </div>
 
@@ -894,7 +894,8 @@
 
   function scheduleNotif(m){
     if(!('Notification' in window)) return;
-    Notification.requestPermission().then(function(perm){
+    notifAsking=true;
+    Notification.requestPermission().finally(function(){notifAsking=false;}).then(function(perm){
       if(perm!=='granted'){ alert('알림 권한이 거부되었습니다.\n기기 설정에서 이 앱의 알림을 허용해주세요.'); return; }
       var apptMs=new Date(m.apptDate+'T'+m.apptTime).getTime();
       var notifMs=apptMs-m.reminder*60*1000;
@@ -1235,6 +1236,35 @@
     if(syncEnabled())loadGis().catch(function(){});   // 미리 받아 둬야 누른 즉시 로그인 창이 뜬다(팝업 차단 방지)
   }
 
+  // ── 새 버전으로 스스로 바꾸기 ──
+  // 새 서비스워커가 자리를 잡으면(=새 파일을 다 받으면) 화면을 다시 연다.
+  // 쓰던 글·동기화·알림 권한 창이 끊기지 않게 목록 화면에서 아무것도 하지 않을 때만 바꾸고, 아니면 기다린다.
+  var UPDATED_KEY='memoapp_updated',notifAsking=false;
+  function canReload(){
+    return document.getElementById('screen-main').classList.contains('active')&&!document.querySelector('.overlay:not(.hidden)')&&!syncBusy&&!notifAsking&&!listQuery&&!document.hidden;
+  }
+  function initUpdate(){
+    if(!('serviceWorker' in navigator))return;
+    var sw=navigator.serviceWorker,had=!!sw.controller,waiting=false;   // had 가 아니면 첫 설치라 바꿀 것이 없다
+    sw.addEventListener('controllerchange',function(){
+      if(!had){had=true;return;}
+      if(waiting)return;waiting=true;
+      var timer=setInterval(function(){
+        if(!canReload())return;
+        clearInterval(timer);
+        try{sessionStorage.setItem(UPDATED_KEY,'1');}catch(e){}
+        location.reload();
+      },1000);
+    });
+    // 'load' 를 기다리지 않는다 — 외부 요청(웹폰트)이 응답 없이 매달리면 'load' 가 안 와서 등록·업데이트가 막힌다
+    sw.register('/memoapp/sw.js').then(function(reg){
+      // 브라우저에 맡기면 한참 뒤에야 확인하기도 해서, 열 때와 앱으로 돌아올 때 직접 확인한다
+      var check=function(){if(!document.hidden)reg.update().catch(function(){});};
+      check();document.addEventListener('visibilitychange',check);
+    }).catch(function(e){console.log('SW 오류:',e);});
+    try{if(sessionStorage.getItem(UPDATED_KEY)){sessionStorage.removeItem(UPDATED_KEY);showToast('새 버전으로 바뀌었어요');}}catch(e){}
+  }
+
   (function init(){
     var s=loadSettings();
     if(s){settings.dark=!!s.dark;settings.calOpen=!!s.calOpen;settings.font=s.font||'Noto Sans KR';settings.fontSize=s.fontSize||15;settings.cats=s.categories||s.cats||DEFAULT_CATS.slice();}
@@ -1263,12 +1293,7 @@
       if(!leaveOk()){history.pushState({},'');return;}
       if(active&&active.id!=='screen-main'){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('active');});document.getElementById('screen-main').classList.add('active');renderAll();history.pushState({},'');}
     });
-    // 'load' 를 기다리지 않는다 — 외부 요청(웹폰트)이 응답 없이 매달리면 'load' 가 안 와서 등록·업데이트가 막힌다
-    if('serviceWorker' in navigator){
-      navigator.serviceWorker.register('/memoapp/sw.js')
-        .then(function(r){ console.log('SW 등록:',r.scope); })
-        .catch(function(e){ console.log('SW 오류:',e); });
-    }
+    initUpdate();
   })();
 </script>
 </body>

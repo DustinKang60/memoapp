@@ -1,5 +1,5 @@
 // ─── Service Worker - 메모앱 ───────────────────────────────────
-const CACHE_NAME = "memoapp-v13";
+const CACHE_NAME = "memoapp-v14";
 const FONT_CACHE = "memoapp-fonts";   // 버전과 무관하게 유지
 const ASSETS = [
   "/memoapp/",
@@ -13,7 +13,7 @@ const ASSETS = [
 // ── 설치 ──
 self.addEventListener("install", e => {
   e.waitUntil(
-    caches.open(CACHE_NAME).then(c => c.addAll(ASSETS))
+    caches.open(CACHE_NAME).then(c => c.addAll(ASSETS.map(u => new Request(u, {cache: 'reload'}))))
   );
   self.skipWaiting();
 });
@@ -26,9 +26,8 @@ self.addEventListener("activate", e => {
   e.waitUntil(
     caches.keys().then(keys =>
       Promise.all(keys.filter(k => k.startsWith('memoapp-') && k !== CACHE_NAME && k !== FONT_CACHE).map(k => caches.delete(k)))
-    )
+    ).then(() => self.clients.claim())   // 옛 파일을 지운 뒤에 넘겨받아야 새 화면이 열린다
   );
-  self.clients.claim();
 });
 
 // ── 네트워크 요청 캐시 ──
