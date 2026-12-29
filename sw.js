@@ -1,5 +1,5 @@
 // ─── Service Worker - 메모앱 ───────────────────────────────────
-const CACHE_NAME = "memoapp-v11";
+const CACHE_NAME = "memoapp-v13";
 const FONT_CACHE = "memoapp-fonts";   // 버전과 무관하게 유지
 const ASSETS = [
   "/memoapp/",
@@ -7,6 +7,7 @@ const ASSETS = [
   "/memoapp/manifest.json",
   "/memoapp/icons/icon-192x192.png",
   "/memoapp/icons/icon-512x512.png",
+  "/memoapp/icons/icon.svg",
 ];
 
 // ── 설치 ──

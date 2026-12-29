@@ -5,8 +5,8 @@
   "start_url": "/memoapp/",
   "scope": "/memoapp/",
   "display": "standalone",
-  "background_color": "#0f1117",
-  "theme_color": "#0f1117",
+  "background_color": "#efe9dc",
+  "theme_color": "#efe9dc",
   "orientation": "portrait",
   "lang": "ko",
   "icons": [
@@ -20,7 +20,13 @@
       "src": "/memoapp/icons/icon-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/memoapp/icons/icon-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
