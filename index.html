@@ -116,6 +116,7 @@
       #screen-main > .topbar { padding: 6px 8px 0 20px; }
       #screen-main h1 { font-family: var(--serif); font-size: 23px; margin-right: auto; }
       #sync-btn { position: relative; }
+      #sync-note { flex-shrink: 0; margin: 4px 20px 6px; min-height: 44px; padding: 10px 14px; border: 1px solid var(--accent); border-radius: 8px; background: var(--card); color: var(--accent); font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; }
       #sync-btn.need::after { content: ''; position: absolute; top: 9px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
       #sync-btn:disabled { animation: syncing 1s ease-in-out infinite alternate; }
       #screen-main > .scroll-area { padding: 0 0 calc(110px + env(safe-area-inset-bottom)) !important; }
@@ -348,6 +349,7 @@
       <button class="icon-btn" onclick="showScreen('archive')" aria-label="보관함"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5h13v3h-13ZM3.5 8v6.5h11V8M7 11h4"/></svg></button>
       <button class="icon-btn" onclick="showScreen('settings')" aria-label="설정"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5h2.1M8.9 5.5H15M3 12.5h6.6M13.4 12.5H15"/><circle cx="7" cy="5.5" r="1.9"/><circle cx="11.5" cy="12.5" r="1.9"/></svg></button>
     </div>
+    <button id="sync-note" class="m-only" onclick="syncNow()" style="display:none"></button>
     <div class="scroll-area" style="padding:14px">
       <div id="pane-side">
       <div id="calendar-wrap"></div>
@@ -506,7 +508,7 @@
         <span style="font-size:18px">🗑️</span>
         <span style="color:var(--red);font-size:15px;font-weight:600">모든 메모 삭제</span>
       </div>
-      <div style="text-align:center;margin-top:32px;font-size:12px;color:var(--sub)">메모장 v2.7 · 작은앱공방</div>
+      <div style="text-align:center;margin-top:32px;font-size:12px;color:var(--sub)">메모장 v2.8 · 작은앱공방</div>
     </div>
   </div>
 
@@ -897,7 +899,7 @@
 
   function scheduleNotif(m){
     if(!('Notification' in window)) return;
-    notifAsking=true;
+    notifAsking=Notification.permission==='default';   // 권한 창이 떠 있는 동안에만
     Notification.requestPermission().finally(function(){notifAsking=false;}).then(function(perm){
       if(perm!=='granted'){ alert('알림 권한이 거부되었습니다.\n기기 설정에서 이 앱의 알림을 허용해주세요.'); return; }
       var apptMs=new Date(m.apptDate+'T'+m.apptTime).getTime();
@@ -1152,9 +1154,9 @@
     var q=encodeURIComponent("appProperties has { key='memoapp' and value='sync' } and trashed=false");
     return driveFetch(DRIVE+'/files?spaces=drive&pageSize=10&orderBy=createdTime&fields=files(id,name,version)&q='+q).then(function(r){
       if(!r.ok)throw syncErr('드라이브에서 파일을 찾지 못했어요. 다시 눌러 주세요.');
-      var f=JSON.parse(r.text).files[0];if(f||!savedId)return f||null;
-      // 방금 만든 파일은 검색에 늦게 잡힐 수 있다
-      return driveFetch(DRIVE+'/files/'+encodeURIComponent(savedId)+'?fields=id,name,version,trashed').then(function(r2){if(!r2.ok)return null;var g=JSON.parse(r2.text);return g.trashed?null:g;});
+      // 검색 결과는 늦게 갱신될 수 있다(방금 만든 파일이 없거나 version 이 옛것) → 최신 상태는 파일에 직접 묻는다
+      var f=JSON.parse(r.text).files[0],id=f?f.id:savedId;if(!id)return null;
+      return driveFetch(DRIVE+'/files/'+encodeURIComponent(id)+'?fields=id,name,version,trashed').then(function(r2){if(!r2.ok)return null;var g=JSON.parse(r2.text);return g.trashed?null:g;});
     });
   }
   function readFile(f){
@@ -1250,7 +1252,7 @@
   function autoSync(gesture){
     if(syncBusy||!syncEnabled()||!loadSync().email||navigator.onLine===false)return;
     if(writeOpen()&&snapWrite()!==writeSnap)return;   // 쓰는 중 → 저장하면 다시 불린다
-    if(!tokenOk()&&!(gesture===true&&!notifAsking&&Date.now()>syncLoginHold&&window.google&&google.accounts&&google.accounts.oauth2))return;
+    if(!tokenOk()&&!(gesture===true&&!notifAsking&&Date.now()>syncLoginHold&&window.google&&google.accounts&&google.accounts.oauth2)){renderSyncUI();return;}
     runSync(true);
   }
   function autoSoon(){clearTimeout(syncTimer);syncTimer=setTimeout(autoSync,1000);}
@@ -1269,7 +1271,9 @@
     window.addEventListener('online',function(){autoSync();});
     setInterval(function(){if(!document.hidden&&Date.now()-syncLastTry>55000)autoSync();},60000);
     document.addEventListener('click',function(e){
-      if(!tokenOk()&&e.composedPath().some(function(x){return x.id==='memo-list'||x.id==='kinds'||x.id==='calendar-wrap';}))autoSync(true);   // 누른 단추는 이미 다시 그려져 없을 수 있어 closest 로는 못 찾는다
+var path=e.composedPath();   // 누른 단추는 이미 다시 그려져 없을 수 있어 closest 로는 못 찾는다
+      function hit(id){return path.some(function(x){return x.id===id;});}
+      if(!tokenOk()&&(hit('pane-side')||hit('pane-list'))&&!hit('write-btn'))autoSync(true);
     });
     // 같은 기기에서 창을 두 개 열어 둔 경우: 다른 창이 저장한 것을 옛 내용으로 덮어쓰지 않게 바로 따라간다
     window.addEventListener('storage',function(e){
@@ -1288,7 +1292,11 @@
   function renderSyncUI(){
     var on=syncEnabled(),s=loadSync(),b=document.getElementById('sync-btn');
     b.style.display=on?'flex':'none';b.disabled=syncBusy;
-    var need=!syncBusy&&!!s.email&&!!getDirty()&&(!tokenOk()||!!syncAutoErr);b.classList.toggle('need',need);   // 아직 못 올린 것이 있음
+    // 로그인이 끝났거나 문제가 있으면 다른 기기의 메모를 못 받고 있는 것이므로 꼭 보여 준다
+    var need=on&&!syncBusy&&!!s.email&&(!tokenOk()||!!syncAutoErr),note=document.getElementById('sync-note');
+    note.style.display=on&&!syncBusy&&(need||!s.email)?'block':'none';
+    note.textContent=!s.email?'다른 기기와 메모를 맞추려면 여기를 눌러 연결하세요':syncAutoErr?syncAutoErr.split('\n')[0]+' (눌러서 다시 하기)':'여기를 누르면 다른 기기의 새 메모를 받아요';
+    b.classList.toggle('need',need);
     var pb=document.getElementById('pc-sync');pb.style.display=on?'':'none';pb.disabled=syncBusy;
     pb.textContent=syncBusy?'동기화 중…':need?'동기화 필요':'동기화'+(s.last?' · '+new Date(s.last).toLocaleTimeString('ko-KR',{hour:'numeric',minute:'2-digit'}):'');
     document.getElementById('sync-settings').style.display=on?'block':'none';
