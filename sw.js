@@ -1,10 +1,11 @@
 // ─── Service Worker - 메모앱 ───────────────────────────────────
-const CACHE_NAME = "memoapp-v17";
+const CACHE_NAME = "memoapp-v18";
 const FONT_CACHE = "memoapp-fonts";   // 버전과 무관하게 유지
 const ASSETS = [
   "/memoapp/",
   "/memoapp/index.html",
   "/memoapp/manifest.json",
+  "/memoapp/privacy.html",
   "/memoapp/icons/icon-192x192.png",
   "/memoapp/icons/icon-512x512.png",
   "/memoapp/icons/icon.svg",
@@ -48,8 +49,11 @@ self.addEventListener("fetch", e => {
     );
     return;
   }
+  // 앱 화면은 주소 뒤에 ?sync=1 같은 말이 붙어 있어도 저장본으로 연다 → 인터넷이 없어도 열린다
+  const path = new URL(e.request.url).pathname;
+  const isApp = e.request.mode === 'navigate' && (path === '/memoapp/' || path === '/memoapp/index.html');
   e.respondWith(
-    caches.match(e.request).then(r => r || fetch(e.request))
+    caches.match(e.request, {ignoreSearch: isApp}).then(r => r || fetch(e.request))
   );
 });
 

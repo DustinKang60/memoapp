@@ -508,7 +508,7 @@
         <span style="font-size:18px">🗑️</span>
         <span style="color:var(--red);font-size:15px;font-weight:600">모든 메모 삭제</span>
       </div>
-      <div style="text-align:center;margin-top:32px;font-size:12px;color:var(--sub)">메모장 v2.9 · 작은앱공방</div>
+      <div style="text-align:center;margin-top:32px;font-size:12px;color:var(--sub)">메모장 v2.10 · 작은앱공방</div>
     </div>
   </div>
 
@@ -841,7 +841,7 @@
   function ymd(d){var m=String(d.getMonth()+1),dd=String(d.getDate());return d.getFullYear()+'-'+(m.length<2?'0'+m:m)+'-'+(dd.length<2?'0'+dd:dd);}
   function dayDiff(d){var n=new Date();return Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate())-new Date(n.getFullYear(),n.getMonth(),n.getDate()))/86400000);}
   function weatherURL(lat,lon,d){var ds=ymd(d),host=dayDiff(d)<-92?'https://archive-api.open-meteo.com/v1/archive':'https://api.open-meteo.com/v1/forecast';return host+'?latitude='+lat+'&longitude='+lon+'&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=auto&start_date='+ds+'&end_date='+ds;}
-  function fetchWeather(){var wrap=document.getElementById('weather-wrap'),forDate=writeDate;wrap.innerHTML='<div style="padding:10px 0;color:var(--sub);font-size:14px;margin-bottom:16px">🌀 날씨 불러오는 중...</div>';var fail=function(msg){if(forDate!==writeDate)return;wrap.innerHTML='<button class="weather-btn" onclick="fetchWeather()">⚠️ '+(msg||'날씨 오류')+' · 다시 시도</button>';};navigator.geolocation.getCurrentPosition(function(pos){var lat=pos.coords.latitude,lon=pos.coords.longitude;var getWeather=function(city){var wReq=new XMLHttpRequest();wReq.open('GET',weatherURL(lat,lon,forDate));wReq.onload=function(){try{var dl=JSON.parse(wReq.responseText).daily,c=dl.weathercode[0],tn=dl.temperature_2m_min[0],tx=dl.temperature_2m_max[0];if(c==null||tn==null||tx==null)throw 0;if(forDate!==writeDate)return;weatherData=Object.assign({},getWMO(c),{tmin:Math.round(tn),tmax:Math.round(tx),city:city});renderWeatherBadge();}catch(e){fail();}};wReq.onerror=function(){fail();};wReq.send();};var geoReq=new XMLHttpRequest();geoReq.open('GET','https://nominatim.openstreetmap.org/reverse?lat='+lat+'&lon='+lon+'&format=json&accept-language=ko');geoReq.setRequestHeader('User-Agent','MemoApp/1.0');geoReq.onload=function(){var city='';try{var gd=JSON.parse(geoReq.responseText);city=gd.address&&(gd.address.city||gd.address.town||gd.address.county)||'';}catch(e){}getWeather(city);};geoReq.onerror=function(){getWeather('');};geoReq.send();},function(e){fail(e.code===1?'위치 권한 필요':'날씨 오류');},{timeout:8000});}
+  function fetchWeather(){var wrap=document.getElementById('weather-wrap'),forDate=writeDate;wrap.innerHTML='<div style="padding:10px 0;color:var(--sub);font-size:14px;margin-bottom:16px">🌀 날씨 불러오는 중...</div>';var fail=function(msg){if(forDate!==writeDate)return;wrap.innerHTML='<button class="weather-btn" onclick="fetchWeather()">⚠️ '+(navigator.onLine===false?'인터넷이 없어요':msg||'날씨 오류')+' · 다시 시도</button>';};navigator.geolocation.getCurrentPosition(function(pos){var lat=pos.coords.latitude,lon=pos.coords.longitude;var getWeather=function(city){var wReq=new XMLHttpRequest();wReq.open('GET',weatherURL(lat,lon,forDate));wReq.onload=function(){try{var dl=JSON.parse(wReq.responseText).daily,c=dl.weathercode[0],tn=dl.temperature_2m_min[0],tx=dl.temperature_2m_max[0];if(c==null||tn==null||tx==null)throw 0;if(forDate!==writeDate)return;weatherData=Object.assign({},getWMO(c),{tmin:Math.round(tn),tmax:Math.round(tx),city:city});renderWeatherBadge();}catch(e){fail();}};wReq.onerror=function(){fail();};wReq.send();};var geoReq=new XMLHttpRequest();geoReq.open('GET','https://nominatim.openstreetmap.org/reverse?lat='+lat+'&lon='+lon+'&format=json&accept-language=ko');geoReq.setRequestHeader('User-Agent','MemoApp/1.0');geoReq.onload=function(){var city='';try{var gd=JSON.parse(geoReq.responseText);city=gd.address&&(gd.address.city||gd.address.town||gd.address.county)||'';}catch(e){}getWeather(city);};geoReq.onerror=function(){getWeather('');};geoReq.send();},function(e){fail(e.code===1?'위치 권한 필요':'날씨 오류');},{timeout:8000});}
 
   function renderApptBox(){var rem=[{v:180,l:'3시간 전'},{v:60,l:'1시간 전'},{v:30,l:'30분 전'}];document.getElementById('appt-wrap').innerHTML='<div class="appt-box"><div style="font-size:13px;color:var(--c-appt);font-weight:700;margin-bottom:10px"><span class="pc-only">📅 </span>약속 일시</div><div style="display:flex;gap:8px;margin-bottom:10px"><input class="appt-input" type="date" id="appt-date" aria-label="약속 날짜" value="'+writeApptDate+'" onchange="writeApptDate=this.value" autocomplete="off"/><input class="appt-input" type="time" id="appt-time" aria-label="약속 시간" value="'+writeApptTime+'" onchange="writeApptTime=this.value" autocomplete="off"/></div><div style="font-size:12px;color:var(--c-appt);font-weight:600;margin-bottom:8px"><span class="pc-only">⏰ </span>미리알림</div><div class="reminders" style="display:flex;gap:8px">'+rem.map(function(r){return '<button class="reminder-btn'+(writeReminder===r.v?' active':'')+'" onclick="setReminder('+r.v+')">'+r.l+'</button>';}).join('')+'</div></div>';}
   function setReminder(v){writeReminder=v;var ad=document.getElementById('appt-date'),at=document.getElementById('appt-time');if(ad)writeApptDate=ad.value;if(at)writeApptTime=at.value;renderApptBox();setTimeout(function(){var ad2=document.getElementById('appt-date'),at2=document.getElementById('appt-time');if(ad2)ad2.value=writeApptDate;if(at2)at2.value=writeApptTime;},0);}
@@ -1289,7 +1289,12 @@
       if(!document.hidden)autoSync();
       else if(getDirty())autoSync();   // 저장하자마자 앱을 닫는 경우
     });
-    window.addEventListener('online',function(){autoSync();});
+    window.addEventListener('online',function(){
+      // 인터넷 없이 열었으면 로그인 준비물을 못 받았다 → 지금 받아 둬야 누른 즉시 로그인 창이 뜬다
+      if(syncEnabled()&&loadSync().email)loadGis().catch(function(){});
+      renderSyncUI();autoSync();
+    });
+    window.addEventListener('offline',renderSyncUI);
     setInterval(function(){if(!document.hidden&&Date.now()-syncLastTry>55000)autoSync();},60000);
     document.addEventListener('click',function(e){
 var path=e.composedPath();   // 누른 단추는 이미 다시 그려져 없을 수 있어 closest 로는 못 찾는다
@@ -1315,12 +1320,12 @@ var path=e.composedPath();   // 누른 단추는 이미 다시 그려져 없을 
     b.style.display=on?'flex':'none';b.disabled=syncBusy;
     // 로그인이 끝났거나 문제가 있으면 다른 기기의 메모를 못 받고 있는 것이므로 꼭 보여 준다
     var asked=false;try{asked=localStorage.getItem(SYNC_ON_KEY)==='1';}catch(e){}   // ?sync=1 로 일부러 켠 기기에만 연결하라고 권한다
-    var need=on&&!syncBusy&&!!s.email&&(!tokenOk()||!!syncAutoErr),note=document.getElementById('sync-note');
+    var off=navigator.onLine===false,need=on&&!syncBusy&&!!s.email&&(off||!tokenOk()||!!syncAutoErr),note=document.getElementById('sync-note');
     note.style.display=on&&!syncBusy&&(need||(asked&&!s.email))?'block':'none';
-    note.textContent=!s.email?'다른 기기와 메모를 맞추려면 여기를 눌러 연결하세요':syncAutoErr?syncAutoErr.split('\n')[0]+' (눌러서 다시 하기)':'여기를 누르면 다른 기기의 새 메모를 받아요';
+    note.textContent=off&&s.email?'인터넷이 없어요. 메모는 이 기기에 저장돼요':!s.email?'다른 기기와 메모를 맞추려면 여기를 눌러 연결하세요':syncAutoErr?syncAutoErr.split('\n')[0]+' (눌러서 다시 하기)':'여기를 누르면 다른 기기의 새 메모를 받아요';
     b.classList.toggle('need',need);
     var pb=document.getElementById('pc-sync');pb.style.display=on?'':'none';pb.disabled=syncBusy;
-    pb.textContent=syncBusy?'동기화 중…':need?'동기화 필요':'동기화'+(s.last?' · '+new Date(s.last).toLocaleTimeString('ko-KR',{hour:'numeric',minute:'2-digit'}):'');
+    pb.textContent=syncBusy?'동기화 중…':off&&need?'인터넷 없음':need?'동기화 필요':'동기화'+(s.last?' · '+new Date(s.last).toLocaleTimeString('ko-KR',{hour:'numeric',minute:'2-digit'}):'');
     document.getElementById('sync-settings').style.display=on?'block':'none';
     document.getElementById('sync-account').textContent=s.email||'연결된 계정 없음';
     document.getElementById('sync-last').textContent=syncBusy?'동기화하는 중...':s.last?'마지막 동기화: '+new Date(s.last).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'아직 동기화하지 않았어요';
